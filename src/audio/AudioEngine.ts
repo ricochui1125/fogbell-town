@@ -349,82 +349,134 @@ export class AudioEngine {
     this.playSlash(1.18);
   }
 
+  /**
+   * REQUIREMENT #6: Realistic Liquid Water Splash & Droplet Dispersion SFX (`SPACE` Water-Shift Dodge)!
+   */
   public playWaterShift(): void {
-    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
-    this.playNoiseBurst(0.28, 1380, 1.8, 0.26);
+    if (!this.ctx || !this.sfxBusGain || !this.whiteNoiseBuffer || this.settings.muted) return;
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(360, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.26);
-    g.gain.setValueAtTime(0.14, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-    osc.connect(g);
-    g.connect(this.sfxBusGain);
-    osc.start(now);
-    osc.stop(now + 0.29);
+
+    // 1. Broadband liquid splash surge (bandpass sweeping 600Hz -> 2300Hz -> 900Hz)
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.whiteNoiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(620, now);
+    bp.frequency.exponentialRampToValueAtTime(2350, now + 0.085);
+    bp.frequency.exponentialRampToValueAtTime(860, now + 0.3);
+
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(0.38, now + 0.025);
+    sg.gain.exponentialRampToValueAtTime(0.16, now + 0.14);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+    src.connect(bp);
+    bp.connect(sg);
+    sg.connect(this.sfxBusGain);
+    src.start(now, Math.random() * 1.0, 0.34);
+
+    // 2. Staggered resonant liquid bubble & water droplet pitch-up sweeps!
+    const droplets: [number, number, number, number][] = [
+      [0.015, 420, 1180, 0.13],
+      [0.055, 680, 1620, 0.11],
+      [0.095, 540, 1400, 0.10],
+      [0.145, 820, 1950, 0.085],
+      [0.195, 610, 1520, 0.07],
+    ];
+    for (const [delay, f0, f1, amp] of droplets) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f0 * (0.94 + Math.random() * 0.12), now + delay);
+      osc.frequency.exponentialRampToValueAtTime(f1 * (0.94 + Math.random() * 0.12), now + delay + 0.068);
+      g.gain.setValueAtTime(0.001, now + delay);
+      g.gain.linearRampToValueAtTime(amp, now + delay + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + delay + 0.085);
+      osc.connect(g);
+      g.connect(this.sfxBusGain);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.095);
+    }
   }
 
   public playSkiffLaunch(): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     this.playUmbrellaOpen();
-    this.playNoiseBurst(0.36, 1750, 1.4, 0.22);
+    this.playNoiseBurst(0.34, 1750, 1.4, 0.2);
   }
 
   /**
-   * REQUIREMENT #4: Much Louder, Authoritative Umbrella Ground-Stomp & Metallic Clockwork Chime (`E` Time Stop)!
+   * REQUIREMENT #6: Authoritative Metallic Umbrella-Tip Ferrule Strike on Stone/Wood Floor + Clockwork Resonance (`E`)!
    */
   public playTimeStopTap(): void {
     if (!this.ctx || !this.sfxBusGain || !this.pinkNoiseBuffer || this.settings.muted) return;
     const now = this.ctx.currentTime;
 
-    // 1. Heavy authoritative low-end stone-and-wood THUD!
+    // 1. Sharp high-frequency metallic umbrella ferrule click/ring striking stone/wood floor!
+    const metalFreqs: [number, number, number][] = [
+      [3180, 0.32, 0.14],
+      [4820, 0.22, 0.095],
+      [2120, 0.28, 0.18],
+    ];
+    for (const [f, amp, decay] of metalFreqs) {
+      const m = this.ctx.createOscillator();
+      const mg = this.ctx.createGain();
+      m.type = 'triangle';
+      m.frequency.setValueAtTime(f, now);
+      m.frequency.exponentialRampToValueAtTime(f * 0.92, now + decay);
+      mg.gain.setValueAtTime(amp, now);
+      mg.gain.exponentialRampToValueAtTime(0.0008, now + decay);
+      m.connect(mg);
+      mg.connect(this.sfxBusGain);
+      m.start(now);
+      m.stop(now + decay + 0.02);
+    }
+    this.playNoiseBurst(0.055, 2900, 2.8, 0.48);
+
+    // 2. Deep authoritative stone/wood floor THUD!
     const sub = this.ctx.createOscillator();
     const subG = this.ctx.createGain();
     sub.type = 'sine';
     sub.frequency.setValueAtTime(148, now);
     sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
-    subG.gain.setValueAtTime(0.85, now);
+    subG.gain.setValueAtTime(0.88, now);
     subG.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
     sub.connect(subG);
     subG.connect(this.sfxBusGain);
     sub.start(now);
     sub.stop(now + 0.55);
 
-    // 2. Wooden shaft & granite cobblestone impact body knock
     const knock = this.ctx.createOscillator();
     const knockG = this.ctx.createGain();
     knock.type = 'triangle';
-    knock.frequency.setValueAtTime(245, now);
-    knock.frequency.exponentialRampToValueAtTime(68, now + 0.14);
-    knockG.gain.setValueAtTime(0.62, now);
+    knock.frequency.setValueAtTime(255, now);
+    knock.frequency.exponentialRampToValueAtTime(66, now + 0.14);
+    knockG.gain.setValueAtTime(0.64, now);
     knockG.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     knock.connect(knockG);
     knockG.connect(this.sfxBusGain);
     knock.start(now);
     knock.stop(now + 0.2);
 
-    // 3. Stone crunch + crisp steel ferrule strike transient
-    this.playNoiseBurst(0.16, 340, 1.4, 0.65);
-    this.playNoiseBurst(0.075, 1950, 2.2, 0.42);
+    this.playNoiseBurst(0.15, 340, 1.4, 0.62);
 
-    // 4. Deep resonant Victorian metallic clockwork chime & gear lock!
+    // 3. Subtle deep Victorian clockwork resonance chime
     const bellFreqs: [number, number, number][] = [
-      [110, 0.42, 1.5],
-      [220, 0.34, 1.35],
-      [440, 0.26, 1.25],
-      [659.25, 0.18, 1.15],
-      [880, 0.16, 1.05],
-      [1318.5, 0.1, 0.9],
+      [110, 0.38, 1.45],
+      [220, 0.30, 1.3],
+      [440, 0.22, 1.15],
+      [659.25, 0.15, 1.0],
+      [880, 0.12, 0.9],
     ];
     for (const [f, amp, decay] of bellFreqs) {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = f <= 220 ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(f, now + 0.012);
+      osc.frequency.setValueAtTime(f, now + 0.014);
       g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(amp, now + 0.022);
+      g.gain.linearRampToValueAtTime(amp, now + 0.024);
       g.gain.exponentialRampToValueAtTime(0.0008, now + decay);
       osc.connect(g);
       g.connect(this.sfxBusGain);

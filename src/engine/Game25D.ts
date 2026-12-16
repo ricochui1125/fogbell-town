@@ -12,7 +12,6 @@ import {
   EXTERIOR_BUILDINGS,
   EXTERIOR_LAMPS,
   EXTERIOR_TREES,
-  FOREGROUND_FOLIAGE_XS,
   INTERIORS,
   findNearbyDoorway,
   getAcoustic,
@@ -36,18 +35,18 @@ interface LightingTint {
 
 const TINTS: Record<LightingMode, LightingTint> = {
   overcast: {
-    skyOverlay: [26, 40, 58, 0.14],
+    skyOverlay: [24, 38, 56, 0.14],
     mistColor: [110, 132, 152],
     moonAlpha: 0.48,
     bokehAlpha: 0.42,
-    stoneGlazeAlpha: 0.1,
+    stoneGlazeAlpha: 0.08,
   },
   twilight: {
     skyOverlay: [34, 28, 56, 0.24],
     mistColor: [86, 84, 112],
     moonAlpha: 0.72,
     bokehAlpha: 0.56,
-    stoneGlazeAlpha: 0.16,
+    stoneGlazeAlpha: 0.15,
   },
   fullmoon: {
     skyOverlay: [10, 22, 46, 0.22],
@@ -64,6 +63,15 @@ interface UndergroundDrip {
   vy: number;
 }
 
+interface InteriorMetrics {
+  drawW: number;
+  drawH: number;
+  worldSpan: number;
+  xMin: number;
+  xMax: number;
+  exitDoorX: number;
+}
+
 function clamp(v: number, lo: number, hi: number): number {
   if (!Number.isFinite(v)) return (lo + hi) * 0.5;
   return Math.max(lo, Math.min(hi, v));
@@ -75,13 +83,12 @@ function lerp(a: number, b: number, t: number): number {
 
 /**
  * True 2.5D Multi-Plane Hand-Painted Engine for Fogbell Town:
- * - Z = -20 (Far Background, 0.24x parallax, shallow DOF): Stormy moonlit sky, drifting mist, soft-blurred Gothic spires
- * - Z = -8  (Mid-Background, 0.68x parallax, subtle DOF): Vintage wrought-iron streetlamps with warm amber halos & foggy stone railings
- * - Z =  0  (Main Architecture Plane, 1.0x sharp, flush to groundY): Hand-painted Gothic Cathedral, Townhouses, Copper Gazebo, Aqueduct, Bell Tower & Crimson Maples
- * - Z = +0.5 (Playable Street Plane, 1.0x sharp, groundY = 0): Hand-painted wet uneven cobblestones with puddles, real-time lantern & stained-glass reflections, ripples, world-frozen rain & Glenn Winston
- * - Z = +4  (Foreground Parallax, 1.28x faster, shallow DOF blur): Out-of-focus dark wet coastal foliage & ivory calla lilies along the bottom edge
- * - High-resolution hand-painted interiors (`F` key + fade-to-black) with window-clipped outside rain & subterranean drips
- * - Integrated single-language Settings Modal (Simplified Chinese / Traditional Chinese / English, Sound channels, Keybinds)
+ * - Restored cinematic camera zoom framing the full Sanctum Cathedral facade (amber rose window + lancets + doors + streetlamp + cobblestones)
+ * - Warm amber-gold Sanctum Cathedral stained glass casting golden puddle reflections onto wet cobblestones
+ * - ZERO unwanted foreground grass, ZERO floating wheels, ZERO interior invisible blockers
+ * - 1:1 world-locked interior floors with exact doorNormX exit trigger & [F] prompt centered dead-on the wooden exit door
+ * - World-anchored frozen rain & maple leaves during 3s grayscale E Time Stop
+ * - Minimalist top-left 3-Watch HP HUD + ESC Hunter's Settings Menu using the attached crimson-and-black frame artwork
  */
 export class Game25D {
   private readonly canvas: HTMLCanvasElement;
@@ -100,8 +107,8 @@ export class Game25D {
   private W = 1280;
   private H = 720;
   private dpr = 1;
-  private ppu = 58;
-  private groundScreenY = 582;
+  private ppu = 50;
+  private groundScreenY = 605;
 
   private camX = 197.5;
   private camY = 0;
@@ -113,14 +120,12 @@ export class Game25D {
 
   private settingsOpen = false;
 
-  // Smooth lighting tint across zones
   private curMist: [number, number, number] = [110, 132, 152];
-  private curSkyOverlay: [number, number, number, number] = [26, 40, 58, 0.14];
+  private curSkyOverlay: [number, number, number, number] = [24, 38, 56, 0.14];
   private curMoonAlpha = 0.48;
   private curBokehAlpha = 0.42;
-  private curStoneGlaze = 0.1;
+  private curStoneGlaze = 0.08;
 
-  // Smooth fade-to-black doorway transitions
   private fadeOpacity = 0;
   private transitionPhase: 'idle' | 'out' | 'in' = 'idle';
   private pendingDoorway: DoorwayDef | null = null;
@@ -153,11 +158,6 @@ export class Game25D {
     this.controller.setKeybinds(this.settingsStore.data.keybinds);
 
     this.hud = new GameHUD(hudContainer, {
-      onActivateSkill: (action) => {
-        if (this.settingsOpen || this.transitionPhase === 'out') return;
-        this.audio.unlock();
-        this.controller.triggerSkill(action);
-      },
       onToggleSettings: (forceOpen) => {
         this.toggleSettings(forceOpen);
       },
@@ -180,18 +180,19 @@ export class Game25D {
       onTestSound: (kind) => {
         this.audio.unlock();
         if (kind === 'whip') this.audio.playSlash(1.04);
+        else if (kind === 'splash') this.audio.playWaterShift();
         else this.audio.playTimeStopTap();
       },
     });
 
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 30; i++) {
       const s = Math.sin(i * 91.7) * 0.5 + 0.5;
       const s2 = Math.cos(i * 47.3) * 0.5 + 0.5;
       this.distantBokeh.push({
-        x: i * 64 + s * 36,
+        x: i * 66 + s * 34,
         yNorm: 0.44 + s2 * 0.24,
         r: 9 + (i % 4) * 4.5,
-        warm: i % 4 !== 0,
+        warm: true,
         phase: i * 1.1,
       });
     }
@@ -218,6 +219,38 @@ export class Game25D {
     }
   }
 
+  /**
+   * Computes exact 1:1 world-aligned interior dimensions so Glenn walks freely edge-to-edge
+   * across the entire wooden/stone floor (ZERO invisible blockers!) and the exit trigger + [F] prompt
+   * land dead-center on the painted exit door!
+   */
+  private getInteriorMetrics(loc: Exclude<LocationId, 'exterior'>): InteriorMetrics {
+    const bgEntry = this.getInteriorBg(loc);
+    const aspect = bgEntry.loaded
+      ? bgEntry.img.naturalHeight / Math.max(1, bgEntry.img.naturalWidth)
+      : 9 / 16;
+    const drawH = Math.max(this.H + 8, this.groundScreenY / 0.855);
+    const drawW = Math.max(this.W + 24, drawH / Math.max(0.2, aspect));
+    const worldSpan = drawW / Math.max(10, this.ppu);
+    const half = worldSpan * 0.5;
+    const exitDoorX = (INTERIORS[loc].doorNormX - 0.5) * worldSpan;
+    return {
+      drawW,
+      drawH,
+      worldSpan,
+      xMin: -half + 0.85,
+      xMax: half - 0.85,
+      exitDoorX,
+    };
+  }
+
+  private getInteriorBg(loc: Exclude<LocationId, 'exterior'>): ArtAssetEntry {
+    if (loc === 'cathedral_nave') return this.art.cathedralNaveBg;
+    if (loc === 'tenement_interior') return this.art.tenementInteriorBg;
+    if (loc === 'alchemical_lab') return this.art.alchemicalLabBg;
+    return this.art.bellTowerInteriorBg;
+  }
+
   private handleResize = (): void => {
     this.W = Math.max(320, window.innerWidth);
     this.H = Math.max(240, window.innerHeight);
@@ -228,10 +261,15 @@ export class Game25D {
     this.worldCanvas.width = this.canvas.width;
     this.worldCanvas.height = this.canvas.height;
 
-    // Cinematic proportions matching attached reference image (Cathedral facade & tall refined Glenn!)
-    this.ppu = clamp(this.H / 12.2, 48, 94);
-    this.groundScreenY = Math.round(this.H * 0.82);
+    // REQUIREMENT #1: Restored exterior zoom matching attached Cathedral reference framing!
+    this.ppu = clamp(this.H / 14.4, 42, 86);
+    this.groundScreenY = Math.round(this.H * 0.84);
     this.controller.setViewWidthMeters(this.W / this.ppu);
+
+    if (this.controller.location !== 'exterior') {
+      const m = this.getInteriorMetrics(this.controller.location);
+      this.controller.setActiveBounds({ xMin: m.xMin, xMax: m.xMax });
+    }
   };
 
   private bindEvents(): void {
@@ -240,20 +278,31 @@ export class Game25D {
     window.addEventListener('keydown', (e) => {
       this.audio.unlock();
 
-      // Priority 1: Rebind key capture inside Settings -> Keybinds
       if (this.settingsOpen && this.hud.handleKeybindCapture(e.code)) {
         e.preventDefault();
         return;
       }
 
-      // Priority 2: ESC toggles Settings modal cleanly
       if (e.code === 'Escape' && !e.repeat) {
         e.preventDefault();
         this.toggleSettings();
         return;
       }
 
-      if (this.settingsOpen) return;
+      // Settings bottom-bar shortcuts matching the attached Hunter's Settings frame (`R` Restore, `F` Apply/Close)
+      if (this.settingsOpen && !e.repeat) {
+        if (e.code === 'KeyR') {
+          e.preventDefault();
+          this.settingsStore.restoreDefaults();
+          this.audio.applySoundSettings(this.settingsStore.data.sound);
+          this.controller.setKeybinds(this.settingsStore.data.keybinds);
+          this.hud.refreshSettingsPane();
+        } else if (e.code === 'KeyF') {
+          e.preventDefault();
+          this.toggleSettings(false);
+        }
+        return;
+      }
 
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
@@ -299,7 +348,9 @@ export class Game25D {
 
   private tryEnterNearbyDoorway(): void {
     if (this.transitionPhase !== 'idle') return;
-    const nearby = findNearbyDoorway(this.controller.location, this.controller.x);
+    const loc = this.controller.location;
+    const doorOverride = loc !== 'exterior' ? this.getInteriorMetrics(loc).exitDoorX : undefined;
+    const nearby = findNearbyDoorway(loc, this.controller.x, doorOverride);
     if (!nearby) return;
 
     this.pendingDoorway = nearby;
@@ -333,18 +384,23 @@ export class Game25D {
   };
 
   private update(realDt: number): void {
-    // Pause simulation cleanly while Settings modal is open, still updating HUD live!
     const simDt = this.settingsOpen ? 0 : realDt;
     this.realElapsed += simDt;
 
     if (simDt > 0) {
-      // 1. Fade-to-black interior doorway transitions
+      // 1. Fade-to-black doorway transitions (spawning directly in front of the exact interior exit door!)
       if (this.transitionPhase === 'out') {
         this.fadeOpacity = Math.min(1, this.fadeOpacity + simDt * 2.9);
         if (this.fadeOpacity >= 1 && this.pendingDoorway) {
           const dest = this.pendingDoorway;
           this.pendingDoorway = null;
-          this.controller.moveToLocation(dest.toLocation, dest.targetX);
+          if (dest.toLocation !== 'exterior') {
+            const m = this.getInteriorMetrics(dest.toLocation);
+            // Spawn right inside the wooden exit door with full edge-to-edge walkable floor!
+            this.controller.moveToLocation(dest.toLocation, m.exitDoorX + 0.6, { xMin: m.xMin, xMax: m.xMax });
+          } else {
+            this.controller.moveToLocation('exterior', dest.targetX, null);
+          }
           this.snapCameraImmediate();
           this.vfx.recenterWorldWeather(this.camX);
           this.undergroundDrips.length = 0;
@@ -355,6 +411,12 @@ export class Game25D {
         if (this.fadeOpacity <= 0) {
           this.transitionPhase = 'idle';
         }
+      }
+
+      // Keep active interior bounds synced smoothly once image finishes loading
+      if (this.controller.location !== 'exterior') {
+        const m = this.getInteriorMetrics(this.controller.location);
+        this.controller.setActiveBounds({ xMin: m.xMin, xMax: m.xMax });
       }
 
       // 2. Player physics & combat
@@ -369,30 +431,27 @@ export class Game25D {
       const worldDt = this.controller.timeStop.active ? 0 : simDt;
       this.worldElapsed += worldDt;
 
-      // 3. Smooth camera tracking
-      const bounds = getBounds(loc);
+      // 3. Smooth camera tracking (strict 1:1 interior clamping with ZERO parallax drift!)
       const halfViewM = (this.W * 0.5) / this.ppu;
-      const leadX =
-        loc === 'exterior'
-          ? clamp(this.controller.vx * 0.14, -1.2, 1.2)
-          : clamp(this.controller.vx * 0.06, -0.6, 0.6);
-      let targetCamX = this.controller.x + leadX;
+      let targetCamX: number;
       if (loc === 'exterior') {
-        targetCamX = clamp(targetCamX, bounds.xMin + halfViewM - 1.5, bounds.xMax - halfViewM + 1.5);
+        const bounds = getBounds('exterior');
+        const leadX = clamp(this.controller.vx * 0.14, -1.2, 1.2);
+        targetCamX = clamp(this.controller.x + leadX, bounds.xMin + halfViewM - 1.5, bounds.xMax - halfViewM + 1.5);
       } else {
-        // Keep interior painting cleanly framed without showing empty walls
-        const maxOffset = Math.max(0, (bounds.xMax - bounds.xMin) * 0.5 - halfViewM + 2.5);
-        targetCamX = clamp(targetCamX, -maxOffset, maxOffset);
+        const m = this.getInteriorMetrics(loc);
+        const maxCam = Math.max(0, m.worldSpan * 0.5 - halfViewM);
+        targetCamX = clamp(this.controller.x, -maxCam, maxCam);
       }
 
-      let targetCamY = Math.max(0, (this.controller.y - 1.4) * 0.32);
+      let targetCamY = Math.max(0, (this.controller.y - 1.4) * 0.3);
       if (loc === 'exterior' && this.controller.x > 296 && this.controller.x < 330) {
-        targetCamY = Math.max(targetCamY, 1.6);
+        targetCamY = Math.max(targetCamY, 1.4);
       }
-      this.camX = lerp(this.camX, targetCamX, Math.min(1, simDt * 5.6));
+      this.camX = lerp(this.camX, targetCamX, Math.min(1, simDt * 6.0));
       this.camY = lerp(this.camY, targetCamY, Math.min(1, simDt * 4.5));
 
-      // 4. Smooth environment-locked lighting interpolation
+      // 4. Smooth zone lighting
       const tgt = TINTS[loc === 'exterior' ? zone.lighting : 'overcast'];
       const pr = Math.min(1, simDt * 1.5);
       for (let i = 0; i < 3; i++) this.curMist[i] = lerp(this.curMist[i], tgt.mistColor[i], pr);
@@ -414,10 +473,11 @@ export class Game25D {
 
       // 6. Underground Lab echoing ceiling water drips (0% rain!)
       if (acoustic === 'underground' && worldDt > 0) {
+        const m = this.getInteriorMetrics('alchemical_lab');
         this.undergroundDripTimer -= worldDt;
         if (this.undergroundDripTimer <= 0) {
           this.undergroundDripTimer = 2.0 + Math.random() * 2.6;
-          const dripX = clamp(this.controller.x + (Math.random() - 0.5) * 14, bounds.xMin + 2, bounds.xMax - 2);
+          const dripX = clamp(this.controller.x + (Math.random() - 0.5) * 14, m.xMin + 1.5, m.xMax - 1.5);
           this.undergroundDrips.push({ x: dripX, y: 7.4, vy: 0 });
         }
         for (let i = this.undergroundDrips.length - 1; i >= 0; i--) {
@@ -433,7 +493,7 @@ export class Game25D {
         }
       }
 
-      // 7. Distant fogbell ambience outdoors
+      // 7. Ambient distant fogbell outdoors
       if (loc === 'exterior' && worldDt > 0) {
         this.fogbellTimer -= worldDt;
         if (this.fogbellTimer <= 0) {
@@ -442,19 +502,21 @@ export class Game25D {
         }
       }
 
-      // 8. 3-Tier dynamic Web Audio acoustics
+      // 8. Dynamic 3-Tier Web Audio acoustics
       this.audio.updateAmbience(weather, acoustic, this.controller.timeStop.active);
     }
 
-    // 9. Update Single-Language HUD, Skill Cooldown Bar & Settings Modal
+    // 9. Update Minimalist Top-Left HUD, Exact-Door Floating [F] Prompt & Hunter's Settings Overlay
     const loc = this.controller.location;
-    const nearbyDoorway = this.transitionPhase === 'idle' ? findNearbyDoorway(loc, this.controller.x) : null;
+    const doorOverride = loc !== 'exterior' ? this.getInteriorMetrics(loc).exitDoorX : undefined;
+    const nearbyDoorway =
+      this.transitionPhase === 'idle' ? findNearbyDoorway(loc, this.controller.x, doorOverride) : null;
     let doorwayScreenPos: { x: number; y: number } | null = null;
     if (nearbyDoorway) {
-      const [dx, dy] = this.toScreen(nearbyDoorway.x, nearbyDoorway.isHatch ? 1.8 : 3.4);
+      const [dx, dy] = this.toScreen(nearbyDoorway.x, nearbyDoorway.isHatch ? 1.8 : 3.7);
       doorwayScreenPos = {
-        x: clamp(dx, 120, this.W - 120),
-        y: clamp(dy, 90, this.H - 110),
+        x: clamp(dx, 100, this.W - 100),
+        y: clamp(dy, 84, this.H - 60),
       };
     }
 
@@ -475,13 +537,14 @@ export class Game25D {
 
   private snapCameraImmediate(): void {
     const loc = this.controller.location;
-    const bounds = getBounds(loc);
     const halfViewM = (this.W * 0.5) / this.ppu;
     if (loc === 'exterior') {
+      const bounds = getBounds('exterior');
       this.camX = clamp(this.controller.x, bounds.xMin + halfViewM - 1.5, bounds.xMax - halfViewM + 1.5);
     } else {
-      const maxOffset = Math.max(0, (bounds.xMax - bounds.xMin) * 0.5 - halfViewM + 2.5);
-      this.camX = clamp(this.controller.x, -maxOffset, maxOffset);
+      const m = this.getInteriorMetrics(loc);
+      const maxCam = Math.max(0, m.worldSpan * 0.5 - halfViewM);
+      this.camX = clamp(this.controller.x, -maxCam, maxCam);
     }
     this.camY = 0;
   }
@@ -508,7 +571,6 @@ export class Game25D {
     }
     targetCtx.restore();
 
-    // Expanding circular monochrome wave during E Time Stop while keeping Glenn & slashes in vivid full color!
     if (useTimeStopComposite) {
       this.ctx.save();
       this.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -537,6 +599,7 @@ export class Game25D {
         this.ctx.restore();
       }
 
+      // Draw Glenn Winston & active combat slashes in VIVID FULL COLOR above the frozen grayscale world!
       this.ctx.save();
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       this.ctx.translate(shakeX, shakeY);
@@ -547,26 +610,26 @@ export class Game25D {
       this.ctx.restore();
     }
 
-    // Subtle Gothic cinematic corner vignette
+    // Subtle Gothic vignette
     this.ctx.save();
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const vig = this.ctx.createRadialGradient(
       this.W * 0.5,
       this.H * 0.48,
-      this.H * 0.36,
+      this.H * 0.38,
       this.W * 0.5,
       this.H * 0.5,
-      Math.max(this.W, this.H) * 0.75
+      Math.max(this.W, this.H) * 0.76
     );
     vig.addColorStop(0, 'rgba(6, 9, 16, 0)');
-    vig.addColorStop(1, 'rgba(5, 8, 14, 0.44)');
+    vig.addColorStop(1, 'rgba(5, 8, 14, 0.42)');
     this.ctx.fillStyle = vig;
     this.ctx.fillRect(0, 0, this.W, this.H);
     this.ctx.restore();
   }
 
   // ============================================================================
-  // TRUE 2.5D MULTI-PLANE EXTERIOR SCENE (Z = -20, -8, 0, +0.5, +4)
+  // TRUE 2.5D MULTI-PLANE EXTERIOR SCENE (NO UNWANTED GRASS, NO FLOATING WHEELS!)
   // ============================================================================
   private renderExteriorMultiPlane(ctx: CanvasRenderingContext2D, drawGlennInline: boolean): void {
     const W = this.W;
@@ -575,18 +638,15 @@ export class Game25D {
     const gY = this.toScreen(this.camX, 0)[1];
     const weather = this.controller.currentZone.weather;
 
-    // --------------------------------------------------------------------------
-    // PLANE Z = -20 (0.22x parallax, shallow DOF blur): Hand-Painted Moonlit Sky & Soft-Blurred Gothic Spires
-    // --------------------------------------------------------------------------
+    // 1. FAR BACKGROUND (z = -20): Moonlit Overcast Sky & Soft-Blurred Gothic Spires
     ctx.fillStyle = '#151f2e';
     ctx.fillRect(0, 0, W, H);
 
     if (this.art.farSkylineBg.loaded) {
       const bg = this.art.farSkylineBg.img;
-      const drawH = Math.max(gY + 26, H * 0.88);
+      const drawH = Math.max(gY + 26, H * 0.9);
       const drawW = drawH * (bg.naturalWidth / Math.max(1, bg.naturalHeight));
       const pOff = -(((this.camX * ppu * 0.2) % drawW) + drawW) % drawW;
-
       ctx.save();
       ctx.filter = 'blur(1.4px)';
       for (let tx = pOff - drawW; tx < W + drawW; tx += drawW) {
@@ -595,13 +655,12 @@ export class Game25D {
       ctx.restore();
     }
 
-    // Subtle zone-locked atmospheric tint overlay & veiled full moon corona
     ctx.fillStyle = `rgba(${Math.round(this.curSkyOverlay[0])},${Math.round(this.curSkyOverlay[1])},${Math.round(this.curSkyOverlay[2])},${this.curSkyOverlay[3].toFixed(3)})`;
     ctx.fillRect(0, 0, W, gY);
 
-    const moonX = W * 0.78 - (this.camX - 196) * 1.4;
+    const moonX = W * 0.8 - (this.camX - 196) * 1.4;
     const moonY = H * 0.24;
-    const moonR = Math.min(W, H) * 0.056;
+    const moonR = Math.min(W, H) * 0.052;
     if (this.curMoonAlpha > 0.05) {
       const corona = ctx.createRadialGradient(moonX, moonY, moonR * 0.3, moonX, moonY, moonR * 5.2);
       corona.addColorStop(0, `rgba(232, 242, 255, ${this.curMoonAlpha * 0.34})`);
@@ -619,7 +678,7 @@ export class Game25D {
       ctx.restore();
     }
 
-    // Soft distant circular bokeh lantern halos in the far skyline mist
+    // Soft distant warm bokeh lantern orbs
     ctx.save();
     for (const b of this.distantBokeh) {
       const span = 2100;
@@ -629,13 +688,8 @@ export class Game25D {
       const pulse = 0.86 + 0.14 * Math.sin(this.worldElapsed * 2.1 + b.phase);
       const rad = b.r * pulse;
       const g = ctx.createRadialGradient(bx, by, 0, bx, by, rad);
-      if (b.warm) {
-        g.addColorStop(0, `rgba(255, 224, 152, ${this.curBokehAlpha * 0.45})`);
-        g.addColorStop(1, 'rgba(238, 178, 92, 0)');
-      } else {
-        g.addColorStop(0, `rgba(148, 186, 255, ${this.curBokehAlpha * 0.34})`);
-        g.addColorStop(1, 'rgba(110, 148, 255, 0)');
-      }
+      g.addColorStop(0, `rgba(255, 224, 152, ${this.curBokehAlpha * 0.42})`);
+      g.addColorStop(1, 'rgba(238, 178, 92, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(bx, by, rad, 0, Math.PI * 2);
@@ -643,19 +697,13 @@ export class Game25D {
     }
     ctx.restore();
 
-    // --------------------------------------------------------------------------
-    // PLANE Z = -8 (0.68x parallax, subtle DOF): Foggy Gothic Stone Railings, Mid Lamps & Misty Trees
-    // --------------------------------------------------------------------------
+    // 2. MID-BACKGROUND (z = -8): Foggy Stone Railings & Vintage Streetlamps
     this.renderMidBackgroundPlane(ctx, gY);
 
-    // --------------------------------------------------------------------------
-    // PLANE Z = 0 (1.0x crisp 2x Retina, STRICTLY ANCHORED AT groundY = 0): Hand-Painted Gothic Architecture
-    // --------------------------------------------------------------------------
+    // 3. MAIN ARCHITECTURE PLANE (z = 0): Hand-Painted Buildings & Warm Amber Cathedral
     this.renderMainArchitecturePlane(ctx, gY);
 
-    // --------------------------------------------------------------------------
-    // PLANE Z = +0.5 (1.0x crisp, flat street groundY = 0): Hand-Painted Wet Cobblestones, Reflections, World-Frozen Rain & Glenn
-    // --------------------------------------------------------------------------
+    // 4. PLAYABLE STREET PLANE (z = +0.5): Wet Reflective Cobblestones, World-Frozen Rain & Glenn
     this.renderPlayableStreetPlane(ctx, gY);
     this.vfx.drawRipples(ctx, this.toScreen, ppu);
     this.vfx.drawRainLayer(ctx, 'mid', this.toScreen, W, weather, this.glennRig.getRainShield());
@@ -666,17 +714,14 @@ export class Game25D {
       this.vfx.drawCombatVFX(ctx, this.toScreen, ppu, this.realElapsed);
     }
 
-    // --------------------------------------------------------------------------
-    // PLANE Z = +4 (1.28x faster parallax, shallow DOF blur): Out-of-Focus Dark Coastal Foliage & FG Rain
-    // --------------------------------------------------------------------------
-    this.renderForegroundParallaxPlane(ctx, gY, weather);
+    // 5. FOREGROUND ATMOSPHERE (NO unwanted grass patch — clean mist, FG rain & drifting crimson leaves!)
+    this.renderForegroundAtmosphere(ctx, gY, weather);
   }
 
   private renderMidBackgroundPlane(ctx: CanvasRenderingContext2D, gY: number): void {
     const W = this.W;
     const ppu = this.ppu;
 
-    // Drifting low coastal mist behind the stone parapet
     const mistGrad = ctx.createLinearGradient(0, gY - ppu * 4.2, 0, gY);
     mistGrad.addColorStop(0, `rgba(${Math.round(this.curMist[0])},${Math.round(this.curMist[1])},${Math.round(this.curMist[2])}, 0)`);
     mistGrad.addColorStop(0.55, `rgba(${Math.round(this.curMist[0])},${Math.round(this.curMist[1])},${Math.round(this.curMist[2])}, 0.24)`);
@@ -684,7 +729,7 @@ export class Game25D {
     ctx.fillStyle = mistGrad;
     ctx.fillRect(0, gY - ppu * 4.2, W, ppu * 4.2);
 
-    // Gothic Arched Stone Waterfront Balustrade / Railing strictly anchored at gY (matching reference right side!)
+    // Gothic Arched Stone Waterfront Balustrade strictly anchored at gY
     const archStep = ppu * 0.72;
     const railOff = -(((this.camX * ppu * 0.68) % archStep) + archStep) % archStep;
     const railH = ppu * 1.15;
@@ -703,20 +748,18 @@ export class Game25D {
     }
     ctx.restore();
 
-    // Mid-background foggy crimson maple trees (z = -8, anchored strictly to gY!)
     for (const t of EXTERIOR_TREES) {
       if (t.layer !== 'mid') continue;
       const sx = W * 0.5 + (t.x - this.camX) * ppu * 0.72;
       this.drawPaintedGroundSprite(ctx, this.art.crimsonMaple, sx, gY, t.scale * 0.84, Boolean(t.flipX), 0.62, 0.9);
     }
 
-    // Mid-background vintage wrought-iron streetlamps (z = -8, emitting warm amber halos onto foggy railings!)
     for (const l of EXTERIOR_LAMPS) {
       if (l.layer !== 'mid') continue;
       const sx = W * 0.5 + (l.x - this.camX) * ppu * 0.78;
       if (sx < -120 || sx > W + 120) continue;
-      this.drawPaintedGroundSprite(ctx, this.art.ironStreetlamp, sx, gY, 0.88, false, 0.9, 0.6);
-      this.drawLanternHalo(ctx, sx, gY - 4.35 * ppu, ppu * 2.9, l.kind, l.x);
+      this.drawPaintedGroundSprite(ctx, this.art.ironStreetlamp, sx, gY, 0.9, false, 0.92, 0.5);
+      this.drawLanternHalo(ctx, sx, gY - 4.45 * ppu, ppu * 3.0, l.kind, l.x);
     }
   }
 
@@ -724,7 +767,6 @@ export class Game25D {
     const W = this.W;
     const ppu = this.ppu;
 
-    // 1. Hand-Painted Gothic Landmarks & Buildings — MATHEMATICALLY ANCHORED AT sy = gY!
     for (const b of EXTERIOR_BUILDINGS) {
       const entry = this.getArtForBuilding(b.kind);
       const scale = b.scale ?? 1.0;
@@ -734,41 +776,20 @@ export class Game25D {
 
       this.drawPaintedGroundSprite(ctx, entry, sx, gY, scale, Boolean(b.flipX), 1.0, 0);
 
-      // Subtle live animated storytelling accents seamlessly integrated onto the hand-painted sprites!
       if (b.kind === 'cathedral') {
-        // Warm flickering amber wall sconces flanking the recessed Gothic portal + sapphire-violet stained glass bloom!
+        // WARM GLOWING AMBER-GOLD Cathedral Sconces, Lancet Windows & Rose Window (NO blue glow!)
         for (const side of [-1, 1]) {
-          this.drawLanternHalo(ctx, sx + side * 4.22 * ppu, gY - 5.25 * ppu, ppu * 3.1, 'amber', b.x + side);
-          const gx = sx + side * 7.65 * ppu;
-          const gy = gY - 4.6 * ppu;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const pulse = 0.92 + 0.08 * Math.sin(this.worldElapsed * 3.2 + side);
-          const sg = ctx.createRadialGradient(gx, gy, ppu * 0.2, gx, gy, ppu * 3.8);
-          sg.addColorStop(0, `rgba(110, 148, 255, ${0.24 * pulse})`);
-          sg.addColorStop(0.5, `rgba(136, 92, 248, ${0.12 * pulse})`);
-          sg.addColorStop(1, 'rgba(80, 100, 255, 0)');
-          ctx.fillStyle = sg;
-          ctx.beginPath();
-          ctx.arc(gx, gy, ppu * 3.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          this.drawLanternHalo(ctx, sx + side * 3.88 * ppu, gY - 4.82 * ppu, ppu * 3.1, 'amber', b.x + side);
+          const gx = sx + side * 7.05 * ppu;
+          const gy = gY - 4.25 * ppu;
+          this.drawLanternHalo(ctx, gx, gy, ppu * 4.1, 'amber', b.x + side * 7);
         }
-        // Top blue-violet rose window soft aura
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const rg = ctx.createRadialGradient(sx, gY - 11.4 * ppu, ppu * 0.2, sx, gY - 11.4 * ppu, ppu * 3.1);
-        rg.addColorStop(0, 'rgba(120, 145, 255, 0.22)');
-        rg.addColorStop(1, 'rgba(90, 105, 255, 0)');
-        ctx.fillStyle = rg;
-        ctx.beginPath();
-        ctx.arc(sx, gY - 11.4 * ppu, ppu * 3.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        // Top warm golden amber rose window glow
+        this.drawLanternHalo(ctx, sx, gY - 10.5 * ppu, ppu * 3.4, 'amber', 99);
       } else if (b.kind === 'gazebo') {
         this.drawLanternHalo(ctx, sx, gY - 4.4 * ppu, ppu * 3.0, 'amber', b.x);
       } else if (b.kind === 'aqueduct_bay') {
-        // Live upward-flowing reverse-gravity rainwater streams rising inside the dark wet cistern alcove!
+        // Upward-flowing reverse-gravity rainwater streams rising inside the dark wet cistern alcove
         ctx.save();
         ctx.beginPath();
         ctx.rect(sx - 2.3 * ppu, gY - 6.8 * ppu, 4.6 * ppu, 6.8 * ppu);
@@ -795,31 +816,8 @@ export class Game25D {
         }
         ctx.restore();
       } else if (b.kind === 'bell_tower') {
-        // Slowly turning rain-driven wooden waterwheel mounted on the Bell Tower flank
-        const wx = sx + 3.65 * ppu;
-        const wy = gY - 3.1 * ppu;
-        const wr = 2.25 * ppu;
-        const rot = this.worldElapsed * 0.55;
-        ctx.save();
-        ctx.translate(wx, wy);
-        ctx.rotate(rot);
-        ctx.strokeStyle = '#0c1018';
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.arc(0, 0, wr, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = '#533d2c';
-        ctx.lineWidth = 4.5;
-        ctx.stroke();
-        for (let k = 0; k < 8; k++) {
-          const a = (k / 8) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(Math.cos(a) * wr, Math.sin(a) * wr);
-          ctx.stroke();
-        }
-        ctx.restore();
-        this.drawLanternHalo(ctx, sx, gY - 4.2 * ppu, ppu * 2.2, 'amber', b.x);
+        // Clean Rusted Bell Tower warm lantern glow (deleted leftover overlapping wooden wheel!)
+        this.drawLanternHalo(ctx, sx, gY - 4.2 * ppu, ppu * 2.3, 'amber', b.x);
       }
     }
 
@@ -848,7 +846,7 @@ export class Game25D {
       ctx.restore();
     }
 
-    // 2. Street-Level Hand-Painted Crimson Autumn Maple Trees (pivoted at rooted base gY!)
+    // Street-level crimson autumn maple trees anchored flush at gY
     for (const t of EXTERIOR_TREES) {
       if (t.layer !== 'street') continue;
       const [sx] = this.toScreen(t.x, 0);
@@ -863,13 +861,12 @@ export class Game25D {
       ctx.restore();
     }
 
-    // Subtle zone lighting unification glaze over buildings
     if (this.curStoneGlaze > 0.01) {
       ctx.fillStyle = `rgba(12, 20, 34, ${this.curStoneGlaze.toFixed(3)})`;
       ctx.fillRect(0, 0, W, gY);
     }
 
-    // 3. Street-Edge Hand-Painted Vintage Wrought-Iron Streetlamps + Warm Amber / Emerald Halos!
+    // Street-edge vintage wrought-iron lamps + warm amber halos
     for (const l of EXTERIOR_LAMPS) {
       if (l.layer !== 'street') continue;
       const [sx] = this.toScreen(l.x, 0);
@@ -886,7 +883,6 @@ export class Game25D {
     const roadH = Math.max(88, H - gY + 34);
     const pierSplitX = this.toScreen(16, 0)[0];
 
-    // 1. Hand-Painted Wet Uneven European Cobblestones (`cobblestone_road.webp`)
     if (pierSplitX < W) {
       const startDrawX = Math.max(0, pierSplitX);
       ctx.save();
@@ -896,7 +892,6 @@ export class Game25D {
 
       if (this.art.cobblestoneRoad.loaded) {
         const img = this.art.cobblestoneRoad.img;
-        // Crop vertical middle/top so the weathered stone curb & dark puddles align crisply along gY!
         const tileW = 14.5 * ppu;
         const off = -(((this.camX * ppu) % tileW) + tileW) % tileW;
         for (let tx = off - tileW; tx < W + tileW; tx += tileW) {
@@ -909,7 +904,6 @@ export class Game25D {
       ctx.restore();
     }
 
-    // Timber Harbor Pier west of x = 16
     if (pierSplitX > 0) {
       const endDrawX = Math.min(W, pierSplitX);
       ctx.save();
@@ -924,7 +918,6 @@ export class Game25D {
       ctx.restore();
     }
 
-    // Subtle grounded contact ambient-occlusion shadow right where architecture meets curb
     const curbAO = ctx.createLinearGradient(0, gY - 10, 0, gY + 12);
     curbAO.addColorStop(0, 'rgba(6, 10, 16, 0)');
     curbAO.addColorStop(0.5, 'rgba(6, 10, 16, 0.42)');
@@ -932,7 +925,7 @@ export class Game25D {
     ctx.fillStyle = curbAO;
     ctx.fillRect(0, gY - 10, W, 22);
 
-    // 2. Real-Time Shimmering Wet Puddle Reflections (Warm Lantern Amber + Blue-Violet Cathedral Stained Glass!)
+    // Warm Golden-Amber Wet Cobblestone Puddle Reflections (Streetlamps + Warm Amber Cathedral Stained Glass!)
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, gY + 2, W, roadH);
@@ -944,64 +937,61 @@ export class Game25D {
       const sx = l.layer === 'street' ? this.toScreen(l.x, 0)[0] : W * 0.5 + (l.x - this.camX) * ppu * 0.78;
       if (sx < -200 || sx > W + 200) continue;
       const shim = 0.88 + 0.12 * Math.sin(this.worldElapsed * 4.0 + l.x);
-      const rg = ctx.createRadialGradient(sx, gY + roadH * 0.34, 4, sx, gY + roadH * 0.42, ppu * 2.2);
+      const rg = ctx.createRadialGradient(sx, gY + roadH * 0.34, 4, sx, gY + roadH * 0.42, ppu * 2.3);
       if (l.kind === 'emerald') {
         rg.addColorStop(0, `rgba(96, 236, 196, ${0.22 * shim})`);
         rg.addColorStop(1, 'rgba(60, 200, 165, 0)');
       } else {
-        rg.addColorStop(0, `rgba(255, 190, 96, ${0.26 * shim})`);
-        rg.addColorStop(0.55, `rgba(235, 146, 52, ${0.1 * shim})`);
-        rg.addColorStop(1, 'rgba(210, 120, 40, 0)');
+        rg.addColorStop(0, `rgba(255, 192, 92, ${0.28 * shim})`);
+        rg.addColorStop(0.55, `rgba(235, 146, 48, ${0.12 * shim})`);
+        rg.addColorStop(1, 'rgba(210, 118, 36, 0)');
       }
       ctx.fillStyle = rg;
       ctx.beginPath();
-      ctx.ellipse(sx, gY + roadH * 0.38, ppu * 1.6, roadH * 0.44, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, gY + roadH * 0.38, ppu * 1.7, roadH * 0.46, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Sanctum Cathedral Stained Glass & Sconce Reflections onto Wet Plaza Puddles (x = 196)
+    // Warm Amber-Gold Reflections from Sanctum Cathedral Stained Glass & Sconces onto Wet Puddles!
     const [cathSx] = this.toScreen(196, 0);
     if (cathSx > -ppu * 16 && cathSx < W + ppu * 16) {
       for (const side of [-1, 1]) {
-        // Blue-violet stained-glass puddle reflection
-        const gx = cathSx + side * 7.65 * ppu;
-        const sg = ctx.createRadialGradient(gx, gY + roadH * 0.34, 8, gx, gY + roadH * 0.42, ppu * 3.4);
-        sg.addColorStop(0, 'rgba(104, 144, 255, 0.28)');
-        sg.addColorStop(0.5, 'rgba(132, 86, 245, 0.14)');
-        sg.addColorStop(1, 'rgba(80, 96, 240, 0)');
+        const gx = cathSx + side * 7.05 * ppu;
+        const sg = ctx.createRadialGradient(gx, gY + roadH * 0.36, 8, gx, gY + roadH * 0.44, ppu * 3.8);
+        sg.addColorStop(0, 'rgba(255, 204, 102, 0.36)');
+        sg.addColorStop(0.5, 'rgba(238, 152, 48, 0.18)');
+        sg.addColorStop(1, 'rgba(200, 110, 30, 0)');
         ctx.fillStyle = sg;
         ctx.beginPath();
-        ctx.ellipse(gx, gY + roadH * 0.42, ppu * 2.8, roadH * 0.56, 0, 0, Math.PI * 2);
+        ctx.ellipse(gx, gY + roadH * 0.44, ppu * 3.1, roadH * 0.58, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Warm amber portal sconce reflection
-        const lx = cathSx + side * 4.22 * ppu;
-        const ag = ctx.createRadialGradient(lx, gY + roadH * 0.3, 4, lx, gY + roadH * 0.36, ppu * 2.1);
-        ag.addColorStop(0, 'rgba(255, 192, 98, 0.28)');
+        const lx = cathSx + side * 3.88 * ppu;
+        const ag = ctx.createRadialGradient(lx, gY + roadH * 0.32, 4, lx, gY + roadH * 0.38, ppu * 2.2);
+        ag.addColorStop(0, 'rgba(255, 196, 98, 0.3)');
         ag.addColorStop(1, 'rgba(220, 132, 46, 0)');
         ctx.fillStyle = ag;
         ctx.beginPath();
-        ctx.ellipse(lx, gY + roadH * 0.34, ppu * 1.6, roadH * 0.42, 0, 0, Math.PI * 2);
+        ctx.ellipse(lx, gY + roadH * 0.36, ppu * 1.7, roadH * 0.44, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
     ctx.restore();
   }
 
-  private renderForegroundParallaxPlane(ctx: CanvasRenderingContext2D, gY: number, weather: WeatherMode): void {
+  private renderForegroundAtmosphere(ctx: CanvasRenderingContext2D, gY: number, weather: WeatherMode): void {
     const W = this.W;
-    const H = this.H;
     const ppu = this.ppu;
 
-    // 1. Drifting Ankle-Level Volumetric Ground Mist
+    // Subtle ankle-level coastal mist (ZERO unwanted foreground grass patches!)
     ctx.save();
-    const mistAlpha = weather === 'heavy_fog' ? 0.28 : 0.14;
+    const mistAlpha = weather === 'heavy_fog' ? 0.26 : 0.12;
     for (let i = 0; i < 6; i++) {
       const span = W + 520;
       const mx = (((i * 310 - this.camX * ppu * 1.08 - this.worldElapsed * (18 + i * 4)) % span) + span) % span - 260;
       const my = gY + 5 - (i % 3) * 14;
       const mw = 280 + (i % 3) * 90;
-      const mh = 42 + (i % 2) * 18;
+      const mh = 40 + (i % 2) * 16;
       const mg = ctx.createRadialGradient(mx, my, 8, mx, my, mw * 0.58);
       mg.addColorStop(0, `rgba(${Math.round(this.curMist[0])},${Math.round(this.curMist[1])},${Math.round(this.curMist[2])}, ${mistAlpha})`);
       mg.addColorStop(1, `rgba(${Math.round(this.curMist[0])},${Math.round(this.curMist[1])},${Math.round(this.curMist[2])}, 0)`);
@@ -1012,28 +1002,12 @@ export class Game25D {
     }
     ctx.restore();
 
-    // 2. PLANE Z = +4 (1.28x faster parallax, shallow DOF blur): Hand-Painted Out-of-Focus Dark Coastal Bushes & White Blossoms
-    if (this.art.fgFoliage.loaded) {
-      ctx.save();
-      ctx.filter = 'blur(2.2px)';
-      for (let i = 0; i < FOREGROUND_FOLIAGE_XS.length; i++) {
-        const fx = FOREGROUND_FOLIAGE_XS[i];
-        const sx = W * 0.5 + (fx - this.camX) * ppu * 1.28;
-        const drawW = this.art.fgFoliage.worldW * ppu;
-        const drawH = this.art.fgFoliage.worldH * ppu;
-        if (sx + drawW * 0.6 < -80 || sx - drawW * 0.6 > W + 80) continue;
-        this.drawPaintedGroundSprite(ctx, this.art.fgFoliage, sx, H + 8, 1.0, i % 2 === 1, 0.94, 0);
-      }
-      ctx.restore();
-    }
-
-    // 3. World-Anchored Foreground Diagonal Rain Streaks & Blurred Crimson Maple Leaves
     this.vfx.drawRainLayer(ctx, 'fg', this.toScreen, W, weather, this.glennRig.getRainShield());
     this.vfx.drawMapleLeaves(ctx, this.art.mapleLeaf, true, this.toScreen, W, weather);
   }
 
   // ============================================================================
-  // 4 HIGH-RESOLUTION HAND-PAINTED 2D INTERIORS (STRICTLY GROUND-ALIGNED, WINDOW RAIN & DRIPS)
+  // 4 HIGH-RESOLUTION 1:1 WORLD-LOCKED PAINTED INTERIORS (ZERO FLOATING WHEELS!)
   // ============================================================================
   private renderInteriorScene(
     ctx: CanvasRenderingContext2D,
@@ -1048,68 +1022,48 @@ export class Game25D {
     ctx.fillStyle = '#080b12';
     ctx.fillRect(0, 0, W, H);
 
-    const bgEntry =
-      loc === 'cathedral_nave'
-        ? this.art.cathedralNaveBg
-        : loc === 'tenement_interior'
-          ? this.art.tenementInteriorBg
-          : loc === 'alchemical_lab'
-            ? this.art.alchemicalLabBg
-            : this.art.bellTowerInteriorBg;
-
-    // Fit the full hand-painted interior ceiling-to-floor cleanly inside the viewport (so soaring vaults, chandeliers & full windows show!)
-    const bounds = getBounds(loc);
-    const aspect = bgEntry.loaded ? bgEntry.img.naturalHeight / Math.max(1, bgEntry.img.naturalWidth) : 9 / 16;
-    const drawH = Math.max(H + 12, gY / 0.855);
-    const drawW = Math.max(W + 140, drawH / Math.max(0.2, aspect));
-    // Gentle interior parallax pan mapped smoothly across room bounds so the painting edges never expose black bars
-    const maxPanPx = Math.max(0, (drawW - W) * 0.48);
-    const roomHalfSpan = Math.max(1, (bounds.xMax - bounds.xMin) * 0.5);
-    const normX = clamp((this.camX - (bounds.xMin + bounds.xMax) * 0.5) / roomHalfSpan, -1, 1);
-    const leftX = (W - drawW) * 0.5 - normX * maxPanPx;
-    const topY = gY - drawH * 0.855;
+    const bgEntry = this.getInteriorBg(loc);
+    const m = this.getInteriorMetrics(loc);
+    // Strict 1:1 world-anchored placement: Glenn's boots match the painted wooden floor 100% with ZERO drift or invisible blockers!
+    const leftX = this.toScreen(-m.worldSpan * 0.5, 0)[0];
+    const topY = gY - m.drawH * 0.855;
 
     if (bgEntry.loaded) {
-      ctx.drawImage(bgEntry.img, leftX, topY, drawW, drawH);
+      ctx.drawImage(bgEntry.img, leftX, topY, m.drawW, m.drawH);
     }
 
-    // Live Animated Atmospheric Overlays per Interior (Windowed Outside Rain / Subterranean Drips / Turning Gears!)
     if (loc === 'cathedral_nave') {
-      // Live diagonal storm rain clipped STRICTLY inside the tall sapphire-violet stained-glass lancet panes!
-      const windowNormXs = [0.498, 0.752];
-      for (const nx of windowNormXs) {
+      // Live diagonal rain clipped STRICTLY inside the warm amber-gold Gothic lancet panes!
+      for (const nx of [0.498, 0.752]) {
         this.drawClippedOutsideWindowRain(
           ctx,
-          leftX + drawW * nx,
-          topY + drawH * 0.662,
-          drawW * 0.106,
-          drawH * 0.415,
+          leftX + m.drawW * nx,
+          topY + m.drawH * 0.662,
+          m.drawW * 0.106,
+          m.drawH * 0.415,
           true
         );
       }
-      // Subtle flickering chandelier candlelight halos
       for (const nx of [0.205, 0.5, 0.79]) {
-        this.drawLanternHalo(ctx, leftX + drawW * nx, topY + drawH * 0.275, ppu * 2.1, 'amber', nx * 100);
+        this.drawLanternHalo(ctx, leftX + m.drawW * nx, topY + m.drawH * 0.275, ppu * 2.3, 'amber', nx * 100);
       }
     } else if (loc === 'tenement_interior') {
-      // Live diagonal storm rain clipped STRICTLY inside the 3 tall Gothic parlor windows!
-      for (const nx of [0.29, 0.395, 0.50]) {
+      for (const nx of [0.29, 0.395, 0.5]) {
         this.drawClippedOutsideWindowRain(
           ctx,
-          leftX + drawW * nx,
-          topY + drawH * 0.612,
-          drawW * 0.072,
-          drawH * 0.355,
+          leftX + m.drawW * nx,
+          topY + m.drawH * 0.612,
+          m.drawW * 0.072,
+          m.drawH * 0.355,
           true
         );
       }
-      // Warm crackling hearth fireplace glow
-      this.drawLanternHalo(ctx, leftX + drawW * 0.652, topY + drawH * 0.71, ppu * 2.5, 'amber', 65);
+      this.drawLanternHalo(ctx, leftX + m.drawW * 0.652, topY + m.drawH * 0.71, ppu * 2.5, 'amber', 65);
     } else if (loc === 'alchemical_lab') {
-      // WINDOWLESS UNDERGROUND LAB: 0% rain visuals, glowing emerald/crimson specimen vats & echoing ceiling water drips!
-      this.drawLanternHalo(ctx, leftX + drawW * 0.21, topY + drawH * 0.61, ppu * 2.4, 'emerald', 21);
-      this.drawLanternHalo(ctx, leftX + drawW * 0.605, topY + drawH * 0.67, ppu * 2.4, 'emerald', 60);
-      this.drawLanternHalo(ctx, leftX + drawW * 0.70, topY + drawH * 0.66, ppu * 2.1, 'crimson', 70);
+      // WINDOWLESS UNDERGROUND LAB: 0% rain visuals, 0% rain audio, echoing ceiling water drips!
+      this.drawLanternHalo(ctx, leftX + m.drawW * 0.21, topY + m.drawH * 0.61, ppu * 2.4, 'emerald', 21);
+      this.drawLanternHalo(ctx, leftX + m.drawW * 0.605, topY + m.drawH * 0.67, ppu * 2.4, 'emerald', 60);
+      this.drawLanternHalo(ctx, leftX + m.drawW * 0.7, topY + m.drawH * 0.66, ppu * 2.1, 'crimson', 70);
 
       ctx.save();
       ctx.strokeStyle = 'rgba(210, 232, 245, 0.58)';
@@ -1123,42 +1077,22 @@ export class Game25D {
       }
       ctx.restore();
     } else if (loc === 'bell_tower_interior') {
-      // Live storm rain clipped strictly inside the tall belfry lancets + slowly turning rusted iron clockwork gears!
+      // Clean Belfry Interior: rain strictly outside warm lancets, subtle candlelight — ZERO floating wireframe wheels!
       for (const nx of [0.498, 0.752]) {
         this.drawClippedOutsideWindowRain(
           ctx,
-          leftX + drawW * nx,
-          topY + drawH * 0.662,
-          drawW * 0.106,
-          drawH * 0.415,
+          leftX + m.drawW * nx,
+          topY + m.drawH * 0.662,
+          m.drawW * 0.106,
+          m.drawH * 0.415,
           true
         );
       }
-      for (const [gx, gy, gr, spd] of [[0.5, 4.4, 2.0, 0.42], [3.4, 3.0, 1.2, -0.72]]) {
-        const [sx, sy] = this.toScreen(gx, gy);
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(this.worldElapsed * spd);
-        ctx.strokeStyle = 'rgba(18, 22, 28, 0.85)';
-        ctx.lineWidth = 9;
-        ctx.beginPath();
-        ctx.arc(0, 0, gr * ppu, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(104, 92, 74, 0.8)';
-        ctx.lineWidth = 4;
-        ctx.stroke();
-        for (let k = 0; k < 10; k++) {
-          const a = (k / 10) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(Math.cos(a) * gr * ppu, Math.sin(a) * gr * ppu);
-          ctx.stroke();
-        }
-        ctx.restore();
+      for (const nx of [0.205, 0.5, 0.79]) {
+        this.drawLanternHalo(ctx, leftX + m.drawW * nx, topY + m.drawH * 0.275, ppu * 2.0, 'amber', nx * 80);
       }
     }
 
-    // Floor ripples + Glenn Winston + Combat VFX (ZERO indoor rain!)
     this.vfx.drawRipples(ctx, this.toScreen, ppu);
     if (drawGlennInline) {
       this.glennRig.draw(ctx, this.controller.toRenderParams(this.realElapsed), this.toScreen, ppu);
@@ -1191,8 +1125,7 @@ export class Game25D {
     }
     ctx.clip();
 
-    // Animated diagonal rain streaks visibly pouring outside the glass!
-    ctx.strokeStyle = 'rgba(232, 242, 255, 0.44)';
+    ctx.strokeStyle = 'rgba(255, 244, 212, 0.46)';
     ctx.lineWidth = 1.45;
     ctx.lineCap = 'round';
     const xSpan = w + 48;
@@ -1221,9 +1154,6 @@ export class Game25D {
     }
   }
 
-  /**
-   * Draws a hand-painted transparent sprite strictly anchored with its bottom base flush at `groundY` (`0px` floating!).
-   */
   private drawPaintedGroundSprite(
     ctx: CanvasRenderingContext2D,
     entry: ArtAssetEntry,
@@ -1269,9 +1199,9 @@ export class Game25D {
       g.addColorStop(0.45, `rgba(215, 48, 66, ${0.14 * flick})`);
       g.addColorStop(1, 'rgba(160, 28, 42, 0)');
     } else {
-      g.addColorStop(0, `rgba(255, 234, 174, ${0.46 * flick})`);
-      g.addColorStop(0.42, `rgba(242, 172, 78, ${0.2 * flick})`);
-      g.addColorStop(1, 'rgba(218, 122, 38, 0)');
+      g.addColorStop(0, `rgba(255, 230, 162, ${0.44 * flick})`);
+      g.addColorStop(0.42, `rgba(242, 168, 72, ${0.2 * flick})`);
+      g.addColorStop(1, 'rgba(218, 120, 34, 0)');
     }
     ctx.fillStyle = g;
     ctx.beginPath();

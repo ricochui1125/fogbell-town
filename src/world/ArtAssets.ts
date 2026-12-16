@@ -13,7 +13,6 @@ export interface ArtBank {
   aqueductBay: ArtAssetEntry;
   crimsonMaple: ArtAssetEntry;
   ironStreetlamp: ArtAssetEntry;
-  fgFoliage: ArtAssetEntry;
   farSkylineBg: ArtAssetEntry;
   cobblestoneRoad: ArtAssetEntry;
   cathedralNaveBg: ArtAssetEntry;
@@ -87,14 +86,13 @@ function buildWoodPierTile(): HTMLCanvasElement {
 
 export function createArtBank(): ArtBank {
   return {
-    cathedral: loadAsset('cathedral.webp', 24.8, 14.2),
-    townhouse: loadAsset('townhouse.webp', 14.4, 12.1),
-    gazebo: loadAsset('gazebo.webp', 11.2, 11.6),
-    bellTower: loadAsset('bell_tower.webp', 6.4, 20.4),
-    aqueductBay: loadAsset('aqueduct_bay.webp', 14.0, 10.45),
-    crimsonMaple: loadAsset('crimson_maple.webp', 10.2, 9.25),
+    cathedral: loadAsset('cathedral.webp', 22.8, 13.05),
+    townhouse: loadAsset('townhouse.webp', 14.0, 11.75),
+    gazebo: loadAsset('gazebo.webp', 11.0, 11.4),
+    bellTower: loadAsset('bell_tower.webp', 6.2, 19.75),
+    aqueductBay: loadAsset('aqueduct_bay.webp', 13.8, 10.3),
+    crimsonMaple: loadAsset('crimson_maple.webp', 10.0, 9.05),
     ironStreetlamp: loadAsset('iron_streetlamp.webp', 0.86, 5.55),
-    fgFoliage: loadAsset('fg_foliage.webp', 11.2, 2.74),
     farSkylineBg: loadAsset('far_skyline_bg.webp', 36, 20),
     cobblestoneRoad: loadAsset('cobblestone_road.webp', 13.5, 7.6),
     cathedralNaveBg: loadAsset('cathedral_nave_bg.webp', 38, 21.4),

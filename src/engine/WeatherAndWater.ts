@@ -559,23 +559,64 @@ export class WeatherAndWaterSystem {
         ctx.stroke();
       }
 
-      const tilt = s.step === 1 ? -0.14 : s.step === 2 ? 0.24 : 0.04;
-      ctx.rotate(tilt);
-      const rx = (s.heavy || s.step === 3 ? 2.3 : 1.9) * ppu;
-      const ry = rx * 0.38;
+      // Expressive 3-hit diagonal combo translucent pale-silver slash arcs matching Character Prototype Sheet!
+      if (s.step === 1 && !s.heavy) {
+        // Hit 1: Wide diagonal UPWARD sweep (斜着向上横扫)
+        ctx.rotate(-0.46);
+        const rx = 2.05 * ppu;
+        const ry = rx * 0.44;
+        ctx.strokeStyle = `rgba(214, 228, 242, ${0.34 * fade})`;
+        ctx.lineWidth = 14 * (0.45 + fade * 0.55);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(0.35 * ppu, 0.1 * ppu, rx, ry, 0, -0.75, 1.42);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(248, 252, 255, ${0.95 * fade})`;
+        ctx.lineWidth = 3.6 * (0.5 + fade * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(0.42 * ppu, 0.08 * ppu, rx * 1.02, ry * 1.02, 0, -0.68, 1.32);
+        ctx.stroke();
+      } else if (s.step === 2 && !s.heavy) {
+        // Hit 2: Reverse diagonal DOWNWARD cross-sweep (反身斜向下横斩)
+        ctx.rotate(0.52);
+        const rx = 2.1 * ppu;
+        const ry = rx * 0.42;
+        ctx.strokeStyle = `rgba(214, 228, 242, ${0.34 * fade})`;
+        ctx.lineWidth = 14 * (0.45 + fade * 0.55);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(0.32 * ppu, -0.05 * ppu, rx, ry, 0, -1.35, 0.85);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(248, 252, 255, ${0.95 * fade})`;
+        ctx.lineWidth = 3.6 * (0.5 + fade * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(0.38 * ppu, -0.04 * ppu, rx * 1.02, ry * 1.02, 0, -1.25, 0.78);
+        ctx.stroke();
+      } else {
+        // Hit 3 (Spinning diagonal-horizontal finisher) & Heavy Thrust: Dual swirling wide crescent arcs!
+        ctx.rotate(-0.14);
+        const rx = 2.5 * ppu;
+        const ry = rx * 0.34;
+        ctx.strokeStyle = `rgba(214, 228, 242, ${0.36 * fade})`;
+        ctx.lineWidth = (s.heavy ? 18 : 16) * (0.45 + fade * 0.55);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(0.15 * ppu, 0, rx, ry, 0, -1.5, 1.55);
+        ctx.stroke();
 
-      ctx.strokeStyle = `rgba(214, 228, 242, ${0.32 * fade})`;
-      ctx.lineWidth = (s.heavy ? 18 : 13) * (0.45 + fade * 0.55);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.ellipse(0.32 * ppu, 0, rx, ry, 0, -1.12, 1.12);
-      ctx.stroke();
+        // Secondary trailing centrifugal swirl ribbon
+        ctx.strokeStyle = `rgba(230, 242, 252, ${0.28 * fade})`;
+        ctx.lineWidth = 8 * fade;
+        ctx.beginPath();
+        ctx.ellipse(-0.1 * ppu, 0.14 * ppu, rx * 0.86, ry * 0.82, 0.16, 0.3, Math.PI * 1.45);
+        ctx.stroke();
 
-      ctx.strokeStyle = `rgba(248, 252, 255, ${0.95 * fade})`;
-      ctx.lineWidth = (s.heavy ? 4.8 : 3.4) * (0.5 + fade * 0.5);
-      ctx.beginPath();
-      ctx.ellipse(0.4 * ppu, 0, rx * 1.02, ry * 1.02, 0, -1.04, 1.04);
-      ctx.stroke();
+        ctx.strokeStyle = `rgba(248, 252, 255, ${0.96 * fade})`;
+        ctx.lineWidth = (s.heavy ? 4.8 : 3.8) * (0.5 + fade * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(0.22 * ppu, 0, rx * 1.03, ry * 1.03, 0, -1.35, 1.42);
+        ctx.stroke();
+      }
 
       ctx.restore();
     }

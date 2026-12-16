@@ -9,8 +9,7 @@ import {
 
 /**
  * Straight, continuous flat cobblestone avenue across Fogbell Town (y = 0 everywhere).
- * ZERO floating platforms, ZERO mid-air obstacles — every single building, tree, streetlamp,
- * and landmark is mathematically snapped flush to groundY = 0.
+ * ZERO floating platforms, ZERO unwanted foreground grass, ZERO floating wheels.
  */
 export const WORLD_MIN_X = -32;
 export const WORLD_MAX_X = 356;
@@ -25,34 +24,43 @@ export const ZONES: ZoneDef[] = [
   { id: 'abyssal_cliff', xMin: 332, xMax: 362, lighting: 'fullmoon', weather: 'tempest' },
 ];
 
-export const INTERIORS: Record<Exclude<LocationId, 'exterior'>, InteriorDef> = {
+export interface InteriorLayoutDef extends InteriorDef {
+  /** Normalized horizontal center (0..1) of the painted exit door/ladder in the room artwork */
+  doorNormX: number;
+}
+
+export const INTERIORS: Record<Exclude<LocationId, 'exterior'>, InteriorLayoutDef> = {
   tenement_interior: {
     id: 'tenement_interior',
     acoustic: 'indoor_windowed',
-    xMin: -11,
-    xMax: 11,
+    xMin: -12,
+    xMax: 12,
     floorMaterial: 'wood',
+    doorNormX: 0.105,
   },
   cathedral_nave: {
     id: 'cathedral_nave',
     acoustic: 'indoor_windowed',
-    xMin: -16,
-    xMax: 16,
-    floorMaterial: 'marble',
+    xMin: -12,
+    xMax: 12,
+    floorMaterial: 'wood',
+    doorNormX: 0.222,
   },
   alchemical_lab: {
     id: 'alchemical_lab',
     acoustic: 'underground',
-    xMin: -14,
-    xMax: 14,
+    xMin: -12,
+    xMax: 12,
     floorMaterial: 'stone',
+    doorNormX: 0.08,
   },
   bell_tower_interior: {
     id: 'bell_tower_interior',
     acoustic: 'indoor_windowed',
-    xMin: -11,
-    xMax: 11,
+    xMin: -12,
+    xMax: 12,
     floorMaterial: 'wood',
+    doorNormX: 0.222,
   },
 };
 
@@ -63,7 +71,7 @@ export const DOORWAYS: DoorwayDef[] = [
     fromLocation: 'exterior',
     toLocation: 'tenement_interior',
     x: 56.8,
-    targetX: -7.8,
+    targetX: -9.0,
     targetNameKey: 'tenement',
     actionKind: 'enter',
   },
@@ -72,7 +80,7 @@ export const DOORWAYS: DoorwayDef[] = [
     fromLocation: 'exterior',
     toLocation: 'cathedral_nave',
     x: 196.0,
-    targetX: -8.6,
+    targetX: -6.5,
     targetNameKey: 'cathedral',
     actionKind: 'enter',
   },
@@ -81,7 +89,7 @@ export const DOORWAYS: DoorwayDef[] = [
     fromLocation: 'exterior',
     toLocation: 'alchemical_lab',
     x: 262.0,
-    targetX: -11.5,
+    targetX: -9.5,
     targetNameKey: 'lab',
     actionKind: 'descend',
     isHatch: true,
@@ -91,16 +99,16 @@ export const DOORWAYS: DoorwayDef[] = [
     fromLocation: 'exterior',
     toLocation: 'bell_tower_interior',
     x: 314.0,
-    targetX: -7.6,
+    targetX: -6.5,
     targetNameKey: 'belltower',
     actionKind: 'enter',
   },
-  // Interiors -> Back Outdoors
+  // Interiors -> Back Outdoors (exact world X resolved dynamically from painting's doorNormX!)
   {
     id: 'exit_tenement',
     fromLocation: 'tenement_interior',
     toLocation: 'exterior',
-    x: -8.8,
+    x: -9.5,
     targetX: 56.8,
     targetNameKey: 'avenue',
     actionKind: 'exit',
@@ -109,7 +117,7 @@ export const DOORWAYS: DoorwayDef[] = [
     id: 'exit_cathedral',
     fromLocation: 'cathedral_nave',
     toLocation: 'exterior',
-    x: -9.8,
+    x: -6.8,
     targetX: 196.0,
     targetNameKey: 'plaza',
     actionKind: 'exit',
@@ -118,7 +126,7 @@ export const DOORWAYS: DoorwayDef[] = [
     id: 'exit_lab',
     fromLocation: 'alchemical_lab',
     toLocation: 'exterior',
-    x: -12.3,
+    x: -10.2,
     targetX: 262.0,
     targetNameKey: 'aqueduct',
     actionKind: 'ascend',
@@ -128,7 +136,7 @@ export const DOORWAYS: DoorwayDef[] = [
     id: 'exit_belltower',
     fromLocation: 'bell_tower_interior',
     toLocation: 'exterior',
-    x: -8.6,
+    x: -6.8,
     targetX: 314.0,
     targetNameKey: 'courtyard',
     actionKind: 'exit',
@@ -142,27 +150,19 @@ export interface BuildingPlacement {
   scale?: number;
 }
 
-// Carefully non-overlapping placements flush to groundY = 0 across all 7 Fogbell Town districts
 export const EXTERIOR_BUILDINGS: BuildingPlacement[] = [
-  // Zone 1: Mist-Veiled Harbor & Old Quay
   { x: -16, kind: 'townhouse', flipX: true, scale: 0.92 },
   { x: 4, kind: 'townhouse', flipX: false, scale: 0.96 },
-  // Zone 2: Flooded Cobblestone Avenue & Enterable Abandoned Tenement (door aligned at x = 56.8)
   { x: 36, kind: 'townhouse', flipX: true, scale: 1.0 },
   { x: 58, kind: 'townhouse', flipX: false, scale: 1.04 },
   { x: 78, kind: 'townhouse', flipX: true, scale: 0.98 },
   { x: 97, kind: 'townhouse', flipX: false, scale: 1.02 },
-  // Zone 3: Waterfront Promenade & Oxidized Copper Fountain Gazebo
   { x: 136, kind: 'gazebo', scale: 1.04 },
-  // Zone 4: Monumental Sanctum Cathedral Facade (center door at x = 196)
   { x: 196, kind: 'cathedral', scale: 1.0 },
-  // Zone 5: Reverse-Flow Aqueduct Bays (iron cellar hatch at x = 262)
   { x: 244, kind: 'aqueduct_bay', scale: 1.0 },
   { x: 259, kind: 'aqueduct_bay', flipX: true, scale: 1.0 },
   { x: 274, kind: 'aqueduct_bay', scale: 1.0 },
-  // Zone 6: Rusted Bell Tower & Rain-Driven Waterwheel (door at x = 314)
   { x: 314, kind: 'bell_tower', scale: 1.02 },
-  // Zone 7: Cliffside Ancient Aqueduct Sea-Arch Overlook
   { x: 344, kind: 'aqueduct_bay', flipX: true, scale: 0.92 },
 ];
 
@@ -178,9 +178,9 @@ export const EXTERIOR_TREES: TreePlacement[] = [
   { x: 115, scale: 1.06, layer: 'mid', flipX: true },
   { x: 122, scale: 1.0, layer: 'street' },
   { x: 152, scale: 1.08, layer: 'street', flipX: true },
-  { x: 174, scale: 1.12, layer: 'street' }, // Left of Sanctum Cathedral
-  { x: 218, scale: 1.14, layer: 'street', flipX: true }, // Right of Sanctum Cathedral
-  { x: 231, scale: 0.98, layer: 'mid' },
+  { x: 175, scale: 1.12, layer: 'street' },
+  { x: 220, scale: 1.14, layer: 'street', flipX: true },
+  { x: 232, scale: 0.98, layer: 'mid' },
   { x: 294, scale: 1.05, layer: 'street' },
   { x: 329, scale: 1.1, layer: 'street', flipX: true },
 ];
@@ -192,16 +192,13 @@ export interface LampPlacement {
 }
 
 export const EXTERIOR_LAMPS: LampPlacement[] = [
-  // Mid-Background (z = -8) atmospheric foggy lamps along stone railings
   { x: -24, kind: 'amber', layer: 'mid' },
   { x: 18, kind: 'amber', layer: 'mid' },
   { x: 114, kind: 'amber', layer: 'mid' },
   { x: 162, kind: 'amber', layer: 'mid' },
-  { x: 212, kind: 'amber', layer: 'mid' }, // Matches reference right-side vintage lamp against dark foggy sky!
   { x: 232, kind: 'amber', layer: 'mid' },
   { x: 298, kind: 'amber', layer: 'mid' },
   { x: 332, kind: 'amber', layer: 'mid' },
-  // Street-Edge (z = -1) vintage wrought-iron lamps anchored flush to sidewalk curb
   { x: -8, kind: 'amber', layer: 'street' },
   { x: 12, kind: 'amber', layer: 'street' },
   { x: 28, kind: 'amber', layer: 'street' },
@@ -210,8 +207,8 @@ export const EXTERIOR_LAMPS: LampPlacement[] = [
   { x: 88, kind: 'amber', layer: 'street' },
   { x: 126, kind: 'amber', layer: 'street' },
   { x: 146, kind: 'amber', layer: 'street' },
-  { x: 180, kind: 'amber', layer: 'street' },
-  { x: 211, kind: 'amber', layer: 'street' },
+  { x: 181, kind: 'amber', layer: 'street' },
+  { x: 210, kind: 'amber', layer: 'street' },
   { x: 251, kind: 'emerald', layer: 'street' },
   { x: 266, kind: 'emerald', layer: 'street' },
   { x: 282, kind: 'emerald', layer: 'street' },
@@ -219,8 +216,6 @@ export const EXTERIOR_LAMPS: LampPlacement[] = [
   { x: 324, kind: 'amber', layer: 'street' },
   { x: 350, kind: 'amber', layer: 'street' },
 ];
-
-export const FOREGROUND_FOLIAGE_XS = [-12, 16, 46, 82, 118, 154, 186, 204, 236, 272, 308, 342];
 
 export function getZoneAtX(x: number): ZoneDef {
   for (const z of ZONES) {
@@ -246,15 +241,20 @@ export function getFloorMaterial(loc: LocationId, x: number): GroundMaterial {
   return 'cobble';
 }
 
-export function findNearbyDoorway(loc: LocationId, x: number): DoorwayDef | null {
+export function findNearbyDoorway(
+  loc: LocationId,
+  x: number,
+  interiorDoorXOverride?: number
+): DoorwayDef | null {
   let best: DoorwayDef | null = null;
   let bestDist = 2.6;
   for (const d of DOORWAYS) {
     if (d.fromLocation !== loc) continue;
-    const dist = Math.abs(d.x - x);
+    const doorX = loc !== 'exterior' && typeof interiorDoorXOverride === 'number' ? interiorDoorXOverride : d.x;
+    const dist = Math.abs(doorX - x);
     if (dist < bestDist) {
       bestDist = dist;
-      best = d;
+      best = { ...d, x: doorX };
     }
   }
   return best;
