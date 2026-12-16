@@ -25,6 +25,7 @@ export interface MaterialPalette {
   warmStone: THREE.MeshStandardMaterial;
   darkStone: THREE.MeshStandardMaterial;
   cobble: THREE.MeshStandardMaterial;
+  interiorMarble: THREE.MeshStandardMaterial;
   verdigrisCopper: THREE.MeshStandardMaterial;
   agedBronze: THREE.MeshStandardMaterial;
   wroughtIron: THREE.MeshStandardMaterial;
@@ -38,92 +39,128 @@ export interface MaterialPalette {
   darkFoliage: THREE.MeshStandardMaterial;
   lilyPetal: THREE.MeshStandardMaterial;
   fountainWater: THREE.MeshStandardMaterial;
+  velvetCrimson: THREE.MeshStandardMaterial;
+}
+
+function cloneRepeat(tex: THREE.CanvasTexture, rx: number, ry: number): THREE.CanvasTexture {
+  const t = tex.clone();
+  t.needsUpdate = true;
+  t.repeat.set(rx, ry);
+  return t;
 }
 
 export function createMaterialPalette(tex: TextureLibrary): MaterialPalette {
-  const cobbleMap = tex.cobbleMap.clone();
-  cobbleMap.needsUpdate = true;
-  cobbleMap.repeat.set(16, 3);
+  const cobbleMap = cloneRepeat(tex.wetCobble.map, 14, 2.5);
+  const cobbleNormal = cloneRepeat(tex.wetCobble.normalMap, 14, 2.5);
+  const cobbleRough = cloneRepeat(tex.wetCobble.roughnessMap, 14, 2.5);
 
-  const cobbleRough = tex.cobbleRoughness.clone();
-  cobbleRough.needsUpdate = true;
-  cobbleRough.repeat.set(16, 3);
-
-  const cobbleBump = tex.cobbleBump.clone();
-  cobbleBump.needsUpdate = true;
-  cobbleBump.repeat.set(16, 3);
+  const marbleMap = cloneRepeat(tex.interiorMarble.map, 10, 3);
+  const marbleNormal = cloneRepeat(tex.interiorMarble.normalMap, 10, 3);
+  const marbleRough = cloneRepeat(tex.interiorMarble.roughnessMap, 10, 3);
 
   return {
     warmStone: new THREE.MeshStandardMaterial({
-      map: tex.masonryMap,
-      bumpMap: tex.masonryBump,
-      bumpScale: 0.08,
-      roughness: 0.84,
-      metalness: 0.05,
+      map: tex.warmStone.map,
+      normalMap: tex.warmStone.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: tex.warmStone.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.04,
+      envMapIntensity: 0.65,
     }),
     darkStone: new THREE.MeshStandardMaterial({
-      map: tex.darkMasonryMap,
-      bumpMap: tex.masonryBump,
-      bumpScale: 0.09,
-      roughness: 0.78,
-      metalness: 0.08,
+      map: tex.darkStone.map,
+      normalMap: tex.darkStone.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: tex.darkStone.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.06,
+      envMapIntensity: 0.72,
     }),
+    // Wet reflective cobblestones: roughnessMap drives 0.10 mirror puddles vs 0.78 damp stone!
     cobble: new THREE.MeshStandardMaterial({
       map: cobbleMap,
+      normalMap: cobbleNormal,
+      normalScale: new THREE.Vector2(1.35, 1.35),
       roughnessMap: cobbleRough,
-      bumpMap: cobbleBump,
-      bumpScale: 0.09,
-      roughness: 0.42, // wet cobblestones shimmer under streetlamps & moonlight!
-      metalness: 0.16,
+      roughness: 1.0, // multiplied directly by roughnessMap (0.08 puddles -> 0.78 stones)
+      metalness: 0.22,
+      envMapIntensity: 1.65,
+    }),
+    interiorMarble: new THREE.MeshStandardMaterial({
+      map: marbleMap,
+      normalMap: marbleNormal,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: marbleRough,
+      roughness: 0.85,
+      metalness: 0.14,
+      envMapIntensity: 1.35,
     }),
     verdigrisCopper: new THREE.MeshStandardMaterial({
-      map: tex.verdigrisCopperMap,
-      bumpMap: tex.verdigrisCopperBump,
-      bumpScale: 0.09,
-      roughness: 0.42,
-      metalness: 0.48,
+      map: tex.verdigrisCopper.map,
+      normalMap: tex.verdigrisCopper.normalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: tex.verdigrisCopper.roughnessMap,
+      roughness: 0.78,
+      metalness: 0.56,
+      envMapIntensity: 1.3,
     }),
     agedBronze: new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#9c7f52'),
-      roughness: 0.42,
-      metalness: 0.75,
+      color: new THREE.Color('#a48554'),
+      roughness: 0.34,
+      metalness: 0.82,
+      envMapIntensity: 1.4,
     }),
     wroughtIron: new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#1a1f28'),
-      roughness: 0.48,
-      metalness: 0.72,
+      color: new THREE.Color('#191f28'),
+      roughness: 0.42,
+      metalness: 0.78,
+      envMapIntensity: 1.1,
     }),
     darkWood: new THREE.MeshStandardMaterial({
-      map: tex.woodPlankMap,
-      bumpMap: tex.woodPlankBump,
-      bumpScale: 0.05,
-      roughness: 0.82,
-      metalness: 0.05,
+      map: tex.woodPlank.map,
+      normalMap: tex.woodPlank.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: tex.woodPlank.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.6,
     }),
     slateRoof: new THREE.MeshStandardMaterial({
-      map: tex.slateRoofMap,
-      roughness: 0.56,
-      metalness: 0.18,
+      map: tex.slateRoof.map,
+      normalMap: tex.slateRoof.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: tex.slateRoof.roughnessMap,
+      roughness: 0.76,
+      metalness: 0.22,
+      envMapIntensity: 1.05,
     }),
     cathedralDoor: new THREE.MeshStandardMaterial({
-      map: tex.cathedralDoorMap,
-      roughness: 0.65,
-      metalness: 0.25,
+      map: tex.cathedralDoor.map,
+      normalMap: tex.cathedralDoor.normalMap,
+      normalScale: new THREE.Vector2(1.45, 1.45),
+      roughnessMap: tex.cathedralDoor.roughnessMap,
+      color: new THREE.Color('#c9b3a3'),
+      roughness: 0.9,
+      metalness: 0.14,
+      envMapIntensity: 0.35,
     }),
     stainedGlass: new THREE.MeshStandardMaterial({
-      map: tex.stainedGlassMap,
-      emissiveMap: tex.stainedGlassMap,
-      emissive: new THREE.Color('#7da8ff'),
-      emissiveIntensity: 1.35,
-      roughness: 0.2,
-      metalness: 0.1,
+      map: tex.stainedGlass.map,
+      emissiveMap: tex.stainedGlass.emissiveMap,
+      normalMap: tex.stainedGlass.normalMap,
+      roughnessMap: tex.stainedGlass.roughnessMap,
+      emissive: new THREE.Color('#80aeff'),
+      emissiveIntensity: 1.45,
+      roughness: 0.24,
+      metalness: 0.08,
     }),
     warmWindow: new THREE.MeshStandardMaterial({
       map: tex.warmWindowMap,
       emissiveMap: tex.warmWindowMap,
-      emissive: new THREE.Color('#ffb95c'),
-      emissiveIntensity: 0.95,
-      roughness: 0.3,
+      emissive: new THREE.Color('#ffbe64'),
+      emissiveIntensity: 1.0,
+      roughness: 0.25,
     }),
     bark: new THREE.MeshStandardMaterial({
       map: tex.barkMap,
@@ -133,9 +170,8 @@ export function createMaterialPalette(tex: TextureLibrary): MaterialPalette {
     crimsonFoliage: new THREE.MeshStandardMaterial({
       map: tex.foliageClusterMap,
       alphaTest: 0.25,
-      transparent: false,
       side: THREE.DoubleSide,
-      roughness: 0.85,
+      roughness: 0.82,
       metalness: 0.02,
     }),
     darkFoliage: new THREE.MeshStandardMaterial({
@@ -158,17 +194,20 @@ export function createMaterialPalette(tex: TextureLibrary): MaterialPalette {
       emissiveIntensity: 0.65,
       transparent: true,
       opacity: 0.72,
-      roughness: 0.12,
-      metalness: 0.1,
+      roughness: 0.1,
+      metalness: 0.15,
+      side: THREE.DoubleSide,
+    }),
+    velvetCrimson: new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#4a1420'),
+      roughness: 0.88,
+      metalness: 0.04,
       side: THREE.DoubleSide,
     }),
   };
 }
 
-/**
- * Helper to create a Gothic pointed arch opening extruded stone frame.
- */
-function createPointedArchFrameGeometry(
+export function createPointedArchFrameGeometry(
   outerW: number,
   outerH: number,
   innerW: number,
@@ -196,15 +235,15 @@ function createPointedArchFrameGeometry(
   const geom = new THREE.ExtrudeGeometry(outer, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.08,
-    bevelSize: 0.06,
+    bevelThickness: 0.09,
+    bevelSize: 0.07,
     bevelSegments: 2,
   });
   geom.translate(0, 0, -depth / 2);
   return geom;
 }
 
-function createPointedWindowShape(w: number, h: number): THREE.Shape {
+export function createPointedWindowShape(w: number, h: number): THREE.Shape {
   const s = new THREE.Shape();
   const hw = w / 2;
   const springY = h * 0.6;
@@ -217,10 +256,6 @@ function createPointedWindowShape(w: number, h: number): THREE.Shape {
   return s;
 }
 
-/**
- * Builds a Victorian wrought-iron streetlamp (standing single, double-headed, or wall-mounted)
- * emitting warm amber glow + volumetric halo sprite, and registers its dynamic light anchor.
- */
 export function buildStreetLamp(
   mats: MaterialPalette,
   tex: TextureLibrary,
@@ -238,8 +273,8 @@ export function buildStreetLamp(
   const glassMat = new THREE.MeshStandardMaterial({
     color: isEmerald ? '#a8ffee' : '#fff3d4',
     emissive: isEmerald ? '#42e8be' : '#ffbb5c',
-    emissiveIntensity: 2.6,
-    roughness: 0.15,
+    emissiveIntensity: 2.7,
+    roughness: 0.14,
   });
 
   const makeLanternHead = (lx: number, ly: number, lz: number, scale = 1.0) => {
@@ -247,11 +282,9 @@ export function buildStreetLamp(
     head.position.set(lx, ly, lz);
     head.scale.setScalar(scale);
 
-    // Lantern glass body (tapered hexagonal prism)
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.56, 6), glassMat);
     head.add(glass);
 
-    // Iron cap & spire finial
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.28, 6), mats.wroughtIron);
     cap.position.y = 0.4;
     head.add(cap);
@@ -262,7 +295,6 @@ export function buildStreetLamp(
     baseRing.position.y = -0.32;
     head.add(baseRing);
 
-    // Volumetric warm amber halo sprite
     const haloMat = new THREE.SpriteMaterial({
       map: tex.softGlowMap,
       color: isEmerald ? '#4ef2c8' : '#ffbe66',
@@ -272,7 +304,7 @@ export function buildStreetLamp(
       depthWrite: false,
     });
     const halo = new THREE.Sprite(haloMat);
-    halo.scale.set(3.2, 3.2, 1);
+    halo.scale.set(3.4, 3.4, 1);
     head.add(halo);
 
     g.add(head);
@@ -280,8 +312,8 @@ export function buildStreetLamp(
     props.lampAnchors.push({
       position: new THREE.Vector3(x + lx, y + ly, z + lz),
       color: lightCol,
-      baseIntensity: variant === 'double' ? 9.5 : 8.0,
-      distance: 14,
+      baseIntensity: variant === 'double' ? 10.5 : 8.8,
+      distance: 15,
       haloSprite: halo,
       glassMat,
     });
@@ -295,7 +327,6 @@ export function buildStreetLamp(
     g.add(arm);
     makeLanternHead(0, -0.02, 0.58, 0.92);
   } else {
-    // Tall fluted iron lamppost
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.9, 8), mats.wroughtIron);
     base.position.y = 0.45;
     g.add(base);
@@ -319,10 +350,6 @@ export function buildStreetLamp(
   return g;
 }
 
-/**
- * Builds the iconic Ornate Gothic Verdigris-Copper Gazebo with illuminated 3-tier fountain
- * directly inspired by Reference Screenshot #2!
- */
 export function buildCopperFountainGazebo(
   mats: MaterialPalette,
   tex: TextureLibrary,
@@ -337,7 +364,6 @@ export function buildCopperFountainGazebo(
   const radius = 3.85;
   const sides = 8;
 
-  // Stepped octagonal carved stone plinth
   const base1 = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.65, radius + 0.85, 0.36, sides), mats.warmStone);
   base1.position.y = 0.18;
   base1.receiveShadow = true;
@@ -348,20 +374,18 @@ export function buildCopperFountainGazebo(
   base2.receiveShadow = true;
   g.add(base2);
 
-  // 8 Fluted columns + pointed Gothic stone arches + decorative pinnacles
   const colH = 4.6;
   for (let i = 0; i < sides; i++) {
     const a = (i / sides) * Math.PI * 2 + Math.PI / 8;
     const cx = Math.cos(a) * radius;
     const cz = Math.sin(a) * radius;
 
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, colH, 10), mats.warmStone);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, colH, 12), mats.warmStone);
     col.position.set(cx, 0.68 + colH / 2, cz);
     col.castShadow = true;
     col.receiveShadow = true;
     g.add(col);
 
-    // Column pedestal & capital
     const ped = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.55, 0.68), mats.warmStone);
     ped.position.set(cx, 0.95, cz);
     ped.rotation.y = -a;
@@ -372,12 +396,10 @@ export function buildCopperFountainGazebo(
     cap.rotation.y = -a;
     g.add(cap);
 
-    // Gothic spire pinnacle atop each column
     const pinnacle = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.35, 6), mats.warmStone);
     pinnacle.position.set(cx, 0.68 + colH + 0.95, cz);
     g.add(pinnacle);
 
-    // Pointed gable beam spanning to next column
     const nextA = ((i + 1) / sides) * Math.PI * 2 + Math.PI / 8;
     const nx = Math.cos(nextA) * radius;
     const nz = Math.sin(nextA) * radius;
@@ -409,15 +431,13 @@ export function buildCopperFountainGazebo(
     g.add(gableMesh);
   }
 
-  // Oxidized verdigris-green scalloped copper dome!
-  const domeGeo = new THREE.SphereGeometry(radius * 0.98, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const domeGeo = new THREE.SphereGeometry(radius * 0.98, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
   const dome = new THREE.Mesh(domeGeo, mats.verdigrisCopper);
   dome.position.y = 0.68 + colH + 0.55;
   dome.scale.set(1, 0.88, 1);
   dome.castShadow = true;
   g.add(dome);
 
-  // Aged bronze cupola ribs & spire finial
   const finialBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.52, 0.6, 8), mats.agedBronze);
   finialBase.position.y = 0.68 + colH + radius * 0.86 + 0.55;
   g.add(finialBase);
@@ -425,7 +445,6 @@ export function buildCopperFountainGazebo(
   spire.position.y = finialBase.position.y + 1.2;
   g.add(spire);
 
-  // Illuminated 3-tiered Gothic water fountain at center of gazebo
   const fBase = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 1.85, 0.72, 12), mats.warmStone);
   fBase.position.y = 1.04;
   g.add(fBase);
@@ -447,7 +466,6 @@ export function buildCopperFountainGazebo(
   fBowl2.position.y = 3.9;
   g.add(fBowl2);
 
-  // Translucent falling water curtains from tiers
   const stream1 = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.48, 1.32, 14, 1, true), mats.fountainWater);
   stream1.position.y = 2.02;
   g.add(stream1);
@@ -458,7 +476,6 @@ export function buildCopperFountainGazebo(
   g.add(stream2);
   props.fountainStreams.push(stream2);
 
-  // Warm interior hanging lantern glowing softly inside gazebo
   const innerLamp = buildStreetLamp(mats, tex, props, x, y + 4.9, z, 'wall');
   innerLamp.position.set(0, 4.9, -0.5);
   g.add(innerLamp);
@@ -466,10 +483,6 @@ export function buildCopperFountainGazebo(
   return g;
 }
 
-/**
- * Builds the Grand Arched Gothic Stone Bridge following the EXACT collision height curve!
- * Directly inspired by Reference Screenshot #2!
- */
 export function buildArchedStoneBridge(mats: MaterialPalette): THREE.Group {
   const g = new THREE.Group();
   const segments = 36;
@@ -477,7 +490,6 @@ export function buildArchedStoneBridge(mats: MaterialPalette): THREE.Group {
   const segW = span / segments;
   const deckDepth = 5.4;
 
-  // Smooth continuous curved stone bridge arch spandrel (ExtrudeGeometry matching getBridgeArchY!)
   const archShape = new THREE.Shape();
   archShape.moveTo(BRIDGE_START_X, BRIDGE_BASE_Y - 2.6);
   for (let i = 0; i <= segments; i++) {
@@ -485,7 +497,6 @@ export function buildArchedStoneBridge(mats: MaterialPalette): THREE.Group {
     archShape.lineTo(x, getBridgeArchY(x) - 0.12);
   }
   archShape.lineTo(BRIDGE_END_X, BRIDGE_BASE_Y - 2.6);
-  // Smooth curved arch soffit underside from East back to West
   const archBaseY = BRIDGE_BASE_Y - 2.55;
   const archPeakY = BRIDGE_BASE_Y + 2.45;
   for (let i = segments; i >= 0; i--) {
@@ -510,7 +521,6 @@ export function buildArchedStoneBridge(mats: MaterialPalette): THREE.Group {
   archMesh.receiveShadow = true;
   g.add(archMesh);
 
-  // Carved stone steps & low parapets curving seamlessly along top deck
   for (let i = 0; i < segments; i++) {
     const x0 = BRIDGE_START_X + i * segW;
     const x1 = x0 + segW;
@@ -537,7 +547,6 @@ export function buildArchedStoneBridge(mats: MaterialPalette): THREE.Group {
     g.add(frontCurb);
   }
 
-  // Bridge stone abutment piers descending deep into canal
   for (const px of [BRIDGE_START_X + 0.4, BRIDGE_END_X - 0.4]) {
     for (const pz of [-deckDepth * 0.5 + 0.25, deckDepth * 0.5 - 0.25]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(1.3, 4.6, 1.1), mats.warmStone);
@@ -552,11 +561,6 @@ export function buildArchedStoneBridge(mats: MaterialPalette): THREE.Group {
   return g;
 }
 
-/**
- * Builds the towering Sanctum Cathedral Facade with pointed-arch double doors,
- * Gothic tracery tympanum, fluted stone pillars, glowing sapphire-and-violet stained glass lancets,
- * and wrought-iron wall lanterns — directly inspired by Reference Screenshot #1!
- */
 export function buildSanctumCathedralFacade(
   mats: MaterialPalette,
   tex: TextureLibrary,
@@ -568,7 +572,6 @@ export function buildSanctumCathedralFacade(
   const g = new THREE.Group();
   g.position.set(centerX, baseY, zPos);
 
-  // Main monumental limestone facade wall
   const wallW = 28;
   const wallH = 22;
   const wall = new THREE.Mesh(new THREE.BoxGeometry(wallW, wallH, 3.2), mats.warmStone);
@@ -576,7 +579,13 @@ export function buildSanctumCathedralFacade(
   wall.receiveShadow = true;
   g.add(wall);
 
-  // Recessed central pointed-arch cathedral portal (3 nested stepped Gothic archivolts!)
+  // Carved horizontal Gothic cornices breaking up the facade height
+  for (const cy of [10.4, 14.2, 21.8]) {
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(wallW + 0.8, 0.48, 0.95), mats.warmStone);
+    cornice.position.set(0, cy, 0.25);
+    g.add(cornice);
+  }
+
   const archSpecs = [
     { ow: 11.4, oh: 13.8, iw: 9.2, ih: 11.4, d: 0.9, z: 0.65 },
     { ow: 9.6, oh: 12.2, iw: 7.4, ih: 9.8, d: 0.8, z: 0.1 },
@@ -591,45 +600,42 @@ export function buildSanctumCathedralFacade(
     g.add(frameMesh);
   }
 
-  // Grand double slate-blue iron-bound Cathedral Doors
-  const door = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.8, 0.32), mats.cathedralDoor);
+  // Carved recessed oak double cathedral doors (enterable with `F`!)
+  const door = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.8, 0.34), mats.cathedralDoor);
   door.position.set(0, 2.9, -0.45);
   g.add(door);
 
-  // Carved stone lintel & Gothic tracery tympanum above the doors
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 0.72), mats.warmStone);
   lintel.position.set(0, 5.85, -0.2);
   g.add(lintel);
 
-  // Rose-tracery trefoil rings inside the pointed tympanum
   for (const rx of [-1.25, 0, 1.25]) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.11, 8, 18), mats.warmStone);
     ring.position.set(rx, rx === 0 ? 7.35 : 6.75, -0.1);
     g.add(ring);
   }
 
-  // Towering flanking fluted stone columns
   for (const cx of [-6.0, -4.7, 4.7, 6.0, -12.8, 12.8]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 14.5, 12), mats.warmStone);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 14.5, 14), mats.warmStone);
     col.position.set(cx, 7.25, 0.85);
     col.castShadow = true;
     g.add(col);
     const ped = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.1, 1.25), mats.warmStone);
     ped.position.set(cx, 0.55, 0.85);
     g.add(ped);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 1.3), mats.warmStone);
+    cap.position.set(cx, 14.5, 0.85);
+    g.add(cap);
   }
 
-  // Brilliant Glowing Blue-and-Violet Stained-Glass Lancet Windows (flanking left & right!)
+  // Glowing Leaded Blue-and-Violet Stained Glass Lancet Windows casting sapphire light onto wet cobblestones!
   const winShape = createPointedWindowShape(3.5, 7.4);
   const winGeo = new THREE.ShapeGeometry(winShape);
-  // Normalize UVs cleanly onto 0..1 so diamond-quarry stained glass maps crisply!
   const posAttr = winGeo.attributes.position;
   const uvArr = new Float32Array(posAttr.count * 2);
   for (let i = 0; i < posAttr.count; i++) {
-    const vx = posAttr.getX(i);
-    const vy = posAttr.getY(i);
-    uvArr[i * 2] = (vx + 1.75) / 3.5;
-    uvArr[i * 2 + 1] = vy / 7.4;
+    uvArr[i * 2] = (posAttr.getX(i) + 1.75) / 3.5;
+    uvArr[i * 2 + 1] = posAttr.getY(i) / 7.4;
   }
   winGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
 
@@ -643,24 +649,32 @@ export function buildSanctumCathedralFacade(
     winFrame.position.set(wx, 1.55, 0.26);
     g.add(winFrame);
 
-    // Subtle cool sapphire light glow halo on window
     const glowSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: tex.softGlowMap,
-        color: '#5a88ff',
+        color: '#648eff',
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.36,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
     glowSprite.position.set(wx, 5.2, 0.65);
-    glowSprite.scale.set(6.5, 9.0, 1);
+    glowSprite.scale.set(6.8, 9.2, 1);
     g.add(glowSprite);
+
+    // Register stained-glass sapphire-violet light anchor so wet plaza stones catch colored light spill!
+    props.lampAnchors.push({
+      position: new THREE.Vector3(centerX + wx, baseY + 3.6, zPos + 2.8),
+      color: new THREE.Color('#6a95ff'),
+      baseIntensity: 7.5,
+      distance: 13,
+      haloSprite: glowSprite,
+      glassMat: mats.stainedGlass,
+    });
   }
   props.stainedGlassMats.push(mats.stainedGlass);
 
-  // Upper central Gothic Rose Window & twin spires rising into the sky
   const roseBg = new THREE.Mesh(new THREE.CircleGeometry(2.5, 24), mats.stainedGlass);
   roseBg.position.set(0, 16.5, 0.1);
   g.add(roseBg);
@@ -678,14 +692,12 @@ export function buildSanctumCathedralFacade(
     g.add(spire);
   }
 
-  // Twin wrought-iron wall-mounted lanterns right beside the Cathedral arch (matching Screenshot #1!)
   for (const lx of [-5.25, 5.25]) {
     const lantern = buildStreetLamp(mats, tex, props, centerX + lx, baseY + 5.15, zPos + 1.05, 'wall');
     lantern.position.set(lx, 5.15, 1.05);
     g.add(lantern);
   }
 
-  // Broad multi-tiered stone steps apron
   for (let s = 0; s < 3; s++) {
     const stepW = 14 + s * 2.2;
     const step = new THREE.Mesh(new THREE.BoxGeometry(stepW, 0.16, 1.8 + s * 0.8), mats.warmStone);
@@ -697,10 +709,6 @@ export function buildSanctumCathedralFacade(
   return g;
 }
 
-/**
- * Builds a lush painterly Crimson Autumn Maple Tree (or dark Gothic cypress/maple)
- * with sculpted organic trunk, spreading boughs, and dense multi-plane leaf canopies.
- */
 export function buildMapleTree(
   mats: MaterialPalette,
   props: AnimatedWorldProps,
@@ -715,14 +723,12 @@ export function buildMapleTree(
   g.position.set(x, y, z);
   g.scale.setScalar(scale);
 
-  // Main gnarled trunk
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 4.6, 8), mats.bark);
   trunk.position.y = 2.3;
   trunk.rotation.z = ((seed % 5) - 2) * 0.04;
   trunk.castShadow = true;
   g.add(trunk);
 
-  // Diverging primary limbs
   const limbAngles = [-0.62, 0.54, -0.25, 0.35];
   const canopyGroup = new THREE.Group();
   canopyGroup.position.y = 4.4;
@@ -734,12 +740,11 @@ export function buildMapleTree(
   for (let i = 0; i < limbAngles.length; i++) {
     const a = limbAngles[i];
     const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.18, 2.8, 6), mats.bark);
-    limb.position.set(Math.sin(a) * 1.1, 0.8 + (i % 2) * 0.5, (i % 2 === 0 ? 0.35 : -0.35));
+    limb.position.set(Math.sin(a) * 1.1, 0.8 + (i % 2) * 0.5, i % 2 === 0 ? 0.35 : -0.35);
     limb.rotation.z = -a;
     canopyGroup.add(limb);
   }
 
-  // Layered intersecting foliage cards so the crown looks lush, volumetric, and painterly from 2.5D!
   const offsets: [number, number, number, number][] = [
     [0, 1.8, 0.2, 1.35],
     [-1.9, 1.2, 0.5, 1.18],
@@ -769,15 +774,11 @@ export function buildMapleTree(
   return g;
 }
 
-/**
- * Builds a Victorian wooden park bench with wrought-iron scroll legs (great for midground & foreground parallax!).
- */
 export function buildParkBench(mats: MaterialPalette, x: number, y: number, z: number, scale = 1.0): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.scale.setScalar(scale);
 
-  // Slatted timber seat & backrest
   for (let i = 0; i < 3; i++) {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.07, 0.18), mats.darkWood);
     seat.position.set(0, 0.56, -0.2 + i * 0.2);
@@ -789,7 +790,6 @@ export function buildParkBench(mats: MaterialPalette, x: number, y: number, z: n
     g.add(back);
   }
 
-  // Wrought-iron end frames
   for (const lx of [-1.22, 1.22]) {
     const legF = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.08), mats.wroughtIron);
     legF.position.set(lx, 0.31, 0.24);
@@ -805,14 +805,10 @@ export function buildParkBench(mats: MaterialPalette, x: number, y: number, z: n
   return g;
 }
 
-/**
- * Builds a cluster of foreground dark hedges and luminous white Calla Lilies (matching Screenshot #1 foreground!).
- */
 export function buildCallaLilyPatch(mats: MaterialPalette, x: number, y: number, z: number, width = 3.2): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
 
-  // Dark clipped foliage clusters
   const bushGeo = new THREE.PlaneGeometry(1.6, 1.3);
   const bushCount = Math.max(3, Math.floor(width * 1.4));
   for (let i = 0; i < bushCount; i++) {
@@ -823,7 +819,6 @@ export function buildCallaLilyPatch(mats: MaterialPalette, x: number, y: number,
     g.add(bush);
   }
 
-  // White calla lily trumpets peeking out
   const stemGeo = new THREE.CylinderGeometry(0.015, 0.02, 0.75, 5);
   const spatheGeo = new THREE.ConeGeometry(0.11, 0.28, 7, 1, true);
   for (let i = 0; i < 6; i++) {
@@ -842,10 +837,6 @@ export function buildCallaLilyPatch(mats: MaterialPalette, x: number, y: number,
   return g;
 }
 
-/**
- * Builds a tall Victorian/Gothic coastal townhouse with steep pitched slate roof, chimneys,
- * arched stone doorway, and glowing amber mullioned windows.
- */
 export function buildGothicTownhouse(
   mats: MaterialPalette,
   props: AnimatedWorldProps,
@@ -855,7 +846,8 @@ export function buildGothicTownhouse(
   width: number,
   height: number,
   depth = 5.5,
-  useDarkStone = false
+  useDarkStone = false,
+  isEnterable = false
 ): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
@@ -866,7 +858,6 @@ export function buildGothicTownhouse(
   body.receiveShadow = true;
   g.add(body);
 
-  // Steep pitched Gothic gable roof
   const roofH = 3.8 + width * 0.25;
   const roofShape = new THREE.Shape();
   roofShape.moveTo(-width * 0.54, 0);
@@ -879,17 +870,14 @@ export function buildGothicTownhouse(
   roof.position.set(0, height, -depth / 2);
   g.add(roof);
 
-  // Chimney stack
   const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.8, 0.9), mats.darkStone);
   chimney.position.set(width * 0.24, height + roofH * 0.65, -depth * 0.4);
   g.add(chimney);
 
-  // Cornice ledges
-  const cornice = new THREE.Mesh(new THREE.BoxGeometry(width + 0.4, 0.32, 0.5), mats.warmStone);
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(width + 0.4, 0.34, 0.55), mats.warmStone);
   cornice.position.set(0, height - 0.1, 0.1);
   g.add(cornice);
 
-  // Glowing mullioned Victorian windows across floors
   const floors = Math.max(2, Math.floor(height / 3.8));
   const cols = Math.max(2, Math.floor(width / 3.0));
   for (let f = 1; f < floors; f++) {
@@ -909,23 +897,31 @@ export function buildGothicTownhouse(
   }
   props.warmWindowMats.push(mats.warmWindow);
 
-  // Recessed arched ground doorway
   const doorArch = createPointedArchFrameGeometry(2.6, 3.6, 1.85, 3.0, 0.42);
   const doorFrame = new THREE.Mesh(doorArch, mats.warmStone);
   doorFrame.position.set(0, 0, 0.12);
   g.add(doorFrame);
 
-  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.9, 0.18), mats.darkWood);
+  const doorPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.85, 2.9, 0.18),
+    isEnterable ? mats.cathedralDoor : mats.darkWood
+  );
   doorPanel.position.set(0, 1.45, -0.05);
   g.add(doorPanel);
+
+  // Subtle warm threshold light above enterable tenement doors
+  if (isEnterable) {
+    const transom = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 0.42),
+      new THREE.MeshBasicMaterial({ color: '#ffcf7d' })
+    );
+    transom.position.set(0, 3.12, 0.08);
+    g.add(transom);
+  }
 
   return g;
 }
 
-/**
- * Builds the towering Rusted Bell Tower with animated giant rain-driven wooden waterwheel
- * and suspended oxidized Bronze Fogbell (Act III landmark!).
- */
 export function buildRustedBellTower(
   mats: MaterialPalette,
   tex: TextureLibrary,
@@ -937,20 +933,25 @@ export function buildRustedBellTower(
   const g = new THREE.Group();
   g.position.set(x, y, z);
 
-  // Lower stone shaft
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(9.6, 15.5, 7.6), mats.darkStone);
   shaft.position.set(0, 7.75, -3.8);
   shaft.receiveShadow = true;
   g.add(shaft);
 
-  // Corner buttresses
+  // Carved enterable Gothic door at ground base of Bell Tower!
+  const doorFrame = new THREE.Mesh(createPointedArchFrameGeometry(3.2, 4.2, 2.2, 3.4, 0.55), mats.warmStone);
+  doorFrame.position.set(0, 0, 0.08);
+  g.add(doorFrame);
+  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.3, 0.22), mats.cathedralDoor);
+  doorLeaf.position.set(0, 1.65, -0.08);
+  g.add(doorLeaf);
+
   for (const bx of [-4.9, 4.9]) {
     const buttress = new THREE.Mesh(new THREE.BoxGeometry(1.3, 14.2, 1.8), mats.warmStone);
     buttress.position.set(bx, 7.1, -0.3);
     g.add(buttress);
   }
 
-  // Open Belfry Chamber (y = 15.5 .. 22.0) with 4 stone corner piers so the giant Bronze Bell is visible!
   for (const px of [-3.9, 3.9]) {
     for (const pz of [-0.9, -6.7]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, 6.8, 1.4), mats.warmStone);
@@ -959,13 +960,11 @@ export function buildRustedBellTower(
     }
   }
 
-  // Belfry pointed spire roof (oxidized copper + slate)
   const belfryRoof = new THREE.Mesh(new THREE.ConeGeometry(6.8, 8.5, 4), mats.verdigrisCopper);
   belfryRoof.rotation.y = Math.PI / 4;
   belfryRoof.position.set(0, 26.2, -3.8);
   g.add(belfryRoof);
 
-  // Crossbeam & Giant Suspended Bronze Fogbell (gently tolls/sways!)
   const beam = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.55, 0.65), mats.darkWood);
   beam.position.set(0, 21.3, -3.5);
   g.add(beam);
@@ -986,7 +985,6 @@ export function buildRustedBellTower(
   bellPivot.add(clapper);
   props.fogbellPivot = bellPivot;
 
-  // Giant Rain-Driven Wooden Waterwheel mounted on the left face of the Bell Tower!
   const wheelGroup = new THREE.Group();
   wheelGroup.position.set(-5.2, 6.2, -1.2);
   g.add(wheelGroup);
@@ -1015,7 +1013,6 @@ export function buildRustedBellTower(
   }
   props.waterwheel = wheelGroup;
 
-  // Warm belfry beacon lantern
   const belfryLamp = buildStreetLamp(mats, tex, props, x, y + 17.6, z - 2.2, 'wall');
   belfryLamp.position.set(0, 17.6, -2.2);
   g.add(belfryLamp);

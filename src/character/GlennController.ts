@@ -1,27 +1,28 @@
 import * as THREE from 'three';
 import {
   CharacterActionState,
+  LocationId,
   UmbrellaGuardState,
   ZoneDef,
 } from '../types/game';
 import {
-  getGroundHeight,
-  getGroundMaterial,
+  getBoundsForLocation,
+  getGroundHeightForLocation,
+  getGroundMaterialForLocation,
+  getPlatformsForLocation,
   getZoneAtX,
-  WORLD_MAX_X,
-  WORLD_MIN_X,
-  WORLD_PLATFORMS,
 } from '../world/WorldCollision';
 import { GlennModel } from './GlennModel';
 import { CombatVFXManager } from '../shaders/CombatVFX';
 import { WaterRipplePool } from '../shaders/AtmosphereShaders';
+import { UmbrellaRainShield } from '../shaders/WeatherSystem';
 import { AudioEngine } from '../audio/AudioEngine';
 
 export interface TimeStopState {
   active: boolean;
   remaining: number;
   duration: number;
-  strength: number; // 0..1 smooth fade
+  strength: number;
   rippleRadius: number;
   originWorld: THREE.Vector3;
 }
@@ -29,19 +30,17 @@ export interface TimeStopState {
 export class GlennController {
   public readonly model: GlennModel;
 
-  // Position & Kinematics (2.5D X/Y gameplay plane at Z = 0)
-  public x = 187; // Spawns gracefully in Sanctum Cathedral Plaza!
-  public y = getGroundHeight(187);
+  // Location & Kinematics (2.5D X/Y plane at Z = 0)
+  public location: LocationId = 'exterior';
+  public x = 187;
+  public y = getGroundHeightForLocation('exterior', 187);
   public vx = 0;
   public vy = 0;
   public facing: 1 | -1 = 1;
 
-  // Vitality & Stamina (Soulslike attributes)
-  public hp = 100;
-  public maxHp = 100;
-  public stamina = 100;
-  public maxStamina = 100;
-  private staminaRegenDelay = 0;
+  // 3 Thematic Hit-Point Seals (3 hits = death; NO stamina system!)
+  public hpSeals = 3;
+  public readonly maxHpSeals = 3;
 
   // Grounding, Jump & Umbrella Slow-Fall Glide
   public isGrounded = true;
@@ -50,7 +49,7 @@ export class GlennController {
   private jumpBufferTimer = 0;
   private footstepTimer = 0;
 
-  // Action state machine
+  // Action State Machine
   public actionState: CharacterActionState = 'idle';
   private actionTimer = 0;
   private actionDuration = 0;
@@ -60,24 +59,27 @@ export class GlennController {
   private comboResetTimer = 0;
   private queuedAttack = false;
 
-  // Open Umbrella Guard (0.22s wind-up vulnerability + 360° ground-clamped mouse aim!)
+  // Open Umbrella Guard (0.22s vulnerable startup -> Active Guard + 360° ground-clamped aiming!)
   public guardState: UmbrellaGuardState = 'closed';
   public readonly guardWindupDuration = 0.22;
   private guardWindupTimer = 0;
   public umbrellaOpenAmount = 0;
-  public umbrellaAimAngle = Math.PI * 0.5; // radians (0 = +X, PI/2 = up, PI = -X)
+  public umbrellaAimAngle = Math.PI * 0.5;
 
-  // Dodge (SPACE: Water-Shift Dodge with full i-frames)
+  // SPACE: True Liquid-Water Dodge (dissolves completely into rainwater wave & reforms via splash column!)
   private dodgeCooldown = 0;
   private dodgeSplashTimer = 0;
+  private dodgeReformed = false;
 
-  // Skill S: Umbrella Skiff Ride (30s cooldown, invincible rapid glide)
+  // S: Short Controlled Round-Trip Umbrella Skiff (30s CD; ~38% screen width forward -> automatic smooth return!)
   public readonly skiffMaxCooldown = 30;
   public skiffCooldown = 0;
-  public skiffRemaining = 0;
+  private skiffStartX = 0;
+  private skiffApexX = 0;
+  private skiffPhase: 'forward' | 'turn' | 'return' | 'none' = 'none';
   private skiffWakeTimer = 0;
 
-  // Skill E: Gentleman's Cane-Tap Time Stop (60s cooldown, 3s freeze, monochrome world except full-color Glenn)
+  // E: Gentleman's Cane-Tap Time Stop (60s CD, 3s freeze, monochrome world except full-color Glenn)
   public readonly timeStopMaxCooldown = 60;
   public timeStopCooldown = 0;
   public readonly timeStop: TimeStopState = {
@@ -89,7 +91,7 @@ export class GlennController {
     originWorld: new THREE.Vector3(),
   };
 
-  // Skill Q: Aqueous Phantom Form (120s cooldown, 6s translucent liquid pass-through)
+  // Q: Aqueous Phantom Form (120s CD, 6s translucent liquid pass-through)
   public readonly phantomMaxCooldown = 120;
   public phantomCooldown = 0;
   public readonly aqueousDuration = 6.0;
@@ -97,10 +99,9 @@ export class GlennController {
   private phantomRippleBurst = 0;
   private phantomDropletTimer = 0;
 
-  // Screen-shake impulse readable by camera controller
   public cameraShakeImpulse = 0;
 
-  // Input snapshot
+  // Inputs
   private readonly keys = new Set<string>();
   private mouseRightDown = false;
   private mouseNdc = new THREE.Vector2(0.2, 0.2);
@@ -122,7 +123,6 @@ export class GlennController {
     this.vfx = vfx;
     this.ripples = ripples;
     this.audio = audio;
-
     this.model.root.position.set(this.x, this.y, 0);
   }
 
@@ -135,47 +135,63 @@ export class GlennController {
     );
   }
 
-  public get isAqueousPhantom(): boolean {
-    return this.aqueousRemaining > 0;
-  }
-
-  public get guardWindupProgress(): number {
-    if (this.guardState === 'active') return 1;
-    if (this.guardState === 'deploying') {
-      return Math.min(1, this.guardWindupTimer / this.guardWindupDuration);
-    }
-    return 0;
-  }
-
-  public get dodgeCooldownRemaining(): number {
-    return this.dodgeCooldown;
+  public get isDissolvedInWaterDodge(): boolean {
+    return this.actionState === 'dodge' && this.actionTimer >= 0.04 && this.actionTimer <= this.actionDuration - 0.07;
   }
 
   public get currentZone(): ZoneDef {
     return getZoneAtX(this.x);
   }
 
-  public teleportToX(targetX: number): void {
-    this.x = THREE.MathUtils.clamp(targetX, WORLD_MIN_X, WORLD_MAX_X);
-    this.y = getGroundHeight(this.x);
+  public getRainShield(): UmbrellaRainShield {
+    return this.model.getWorldRainShield(
+      this.umbrellaOpenAmount,
+      this.umbrellaAimAngle,
+      this.isDissolvedInWaterDodge
+    );
+  }
+
+  /**
+   * Take 1 hit seal of damage (3 hits = death). Interrupts umbrella deployment if struck even 0.01s before 0.22s!
+   */
+  public applyIncomingHit(): boolean {
+    if (this.isInvincible) {
+      if (this.aqueousRemaining > 0) {
+        this.phantomRippleBurst = 1.0;
+        this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 1.1, 0), 22, 0, 3.8);
+      }
+      return false;
+    }
+    if (this.guardState === 'active') {
+      // Blocked / deflected cleanly by fully open umbrella!
+      this.audio.playSlash(1.3);
+      this.vfx.spawnWaterBurst(new THREE.Vector3(this.x + this.facing * 0.8, this.y + 1.3, 0), 16, this.facing * 3.5, 2.8);
+      return false;
+    }
+    // Interrupted during 0.22s deployment windup OR unguarded -> shatter 1 seal!
+    if (this.guardState === 'deploying') {
+      this.guardState = 'closed';
+      this.guardWindupTimer = 0;
+    }
+    this.hpSeals = Math.max(0, this.hpSeals - 1);
+    this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.35);
+    return true;
+  }
+
+  public moveToLocation(newLoc: LocationId, targetX: number, targetY?: number): void {
+    this.location = newLoc;
+    const bounds = getBoundsForLocation(newLoc);
+    this.x = THREE.MathUtils.clamp(targetX, bounds.xMin, bounds.xMax);
+    this.y = targetY !== undefined ? targetY : getGroundHeightForLocation(newLoc, this.x);
     this.vx = 0;
     this.vy = 0;
     this.isGrounded = true;
     this.isGliding = false;
     this.actionState = 'idle';
     this.actionTimer = 0;
-    this.skiffRemaining = 0;
+    this.skiffPhase = 'none';
+    this.vfx.updateWaterDodgeWave(false, this.x, this.y, this.facing, 0);
     this.model.root.position.set(this.x, this.y, 0);
-  }
-
-  public resetAllCooldowns(): void {
-    this.skiffCooldown = 0;
-    this.timeStopCooldown = 0;
-    this.phantomCooldown = 0;
-    this.dodgeCooldown = 0;
-    this.stamina = this.maxStamina;
-    this.hp = this.maxHp;
-    this.model.triggerMonocleFlash();
   }
 
   // === INPUT HANDLERS ===
@@ -186,9 +202,9 @@ export class GlennController {
     if (code === 'KeyW' || code === 'ArrowUp') {
       this.jumpBufferTimer = 0.13;
     } else if (code === 'Space') {
-      this.tryWaterShiftDodge();
+      this.tryLiquidWaterDodge();
     } else if (code === 'KeyS') {
-      this.tryUmbrellaSkiffRide();
+      this.tryRoundTripUmbrellaSkiff();
     } else if (code === 'KeyE') {
       this.tryCaneTapTimeStop();
     } else if (code === 'KeyQ') {
@@ -207,7 +223,6 @@ export class GlennController {
 
   public onMouseDown(button: number): void {
     if (button === 0) {
-      // Left Click: if Right Click is held (open umbrella), Snap-Shut Heavy Thrust! Else Sweep Combo!
       if (this.mouseRightDown && (this.guardState === 'active' || this.guardState === 'deploying')) {
         this.trySnapShutHeavyThrust();
       } else {
@@ -236,7 +251,7 @@ export class GlennController {
     this.guardState = 'closed';
   }
 
-  // === COMBAT & SKILL TRIGGERS ===
+  // === COMBAT & SKILL TRIGGERS (NO STAMINA COST!) ===
   private beginUmbrellaDeploy(): void {
     if (this.actionState === 'skiff' || this.actionState === 'timestop_cast' || this.actionState === 'dodge') {
       return;
@@ -248,35 +263,29 @@ export class GlennController {
     }
   }
 
-  private tryWaterShiftDodge(): void {
-    if (
-      this.dodgeCooldown > 0 ||
-      this.stamina < 18 ||
-      this.actionState === 'skiff' ||
-      this.actionState === 'timestop_cast'
-    ) {
+  private tryLiquidWaterDodge(): void {
+    if (this.dodgeCooldown > 0 || this.actionState === 'skiff' || this.actionState === 'timestop_cast') {
       return;
     }
 
-    // Face input direction if held
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.facing = -1;
     else if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.facing = 1;
 
-    this.stamina = Math.max(0, this.stamina - 22);
-    this.staminaRegenDelay = 0.55;
     this.dodgeCooldown = 0.52;
+    this.dodgeReformed = false;
     this.guardState = 'closed';
     this.isGliding = false;
 
     this.actionState = 'dodge';
     this.actionTimer = 0;
-    this.actionDuration = 0.34;
-    this.vx = this.facing * 16.8;
+    this.actionDuration = 0.38;
+    this.vx = this.facing * 17.2;
     this.vy = Math.max(this.vy, 0);
 
     this.audio.playWaterShift();
-    this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.9, 0), 22, -this.facing * 2.5, 3.8);
-    this.ripples.spawn(this.x, this.y, 0, 1.35, 0.72, '#86dbff');
+    // Initial dissolve water column & splash droplets
+    this.vfx.spawnWaterReformColumn(this.x, this.y);
+    this.ripples.spawn(this.x, this.y, 0, 1.45, 0.72, '#c8dcee');
   }
 
   private trySweepAttack(): void {
@@ -288,17 +297,10 @@ export class GlennController {
     ) {
       return;
     }
-
-    const inAttack =
-      this.actionState === 'attack1' || this.actionState === 'attack2' || this.actionState === 'attack3';
-    if (inAttack) {
-      if (this.actionTimer > this.actionDuration * 0.42) {
-        this.queuedAttack = true;
-      }
+    if (this.actionState === 'attack1' || this.actionState === 'attack2' || this.actionState === 'attack3') {
+      if (this.actionTimer > this.actionDuration * 0.38) this.queuedAttack = true;
       return;
     }
-
-    if (this.stamina < 12) return;
     this.executeComboHit();
   }
 
@@ -312,13 +314,10 @@ export class GlennController {
     this.guardState = 'closed';
     this.isGliding = false;
 
-    this.stamina = Math.max(0, this.stamina - 14);
-    this.staminaRegenDelay = 0.5;
-
     this.actionState = this.comboStep === 1 ? 'attack1' : this.comboStep === 2 ? 'attack2' : 'attack3';
     this.actionTimer = 0;
-    this.actionDuration = this.comboStep === 3 ? 0.34 : 0.27;
-    this.vx = this.facing * (this.comboStep === 3 ? 6.8 : 4.6);
+    this.actionDuration = this.comboStep === 3 ? 0.38 : 0.31;
+    this.vx = this.facing * (this.comboStep === 3 ? 7.4 : 5.2);
 
     this.audio.playSlash(this.comboStep === 3 ? 1.15 : 0.95 + this.comboStep * 0.06);
     this.vfx.spawnSweepSlash(
@@ -327,9 +326,7 @@ export class GlennController {
       this.comboStep,
       this.timeStop.active
     );
-    if (this.comboStep === 3) {
-      this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.14);
-    }
+    if (this.comboStep === 3) this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.14);
   }
 
   private trySnapShutHeavyThrust(): void {
@@ -337,52 +334,54 @@ export class GlennController {
       this.actionState === 'dodge' ||
       this.actionState === 'skiff' ||
       this.actionState === 'timestop_cast' ||
-      this.actionState === 'heavy_thrust' ||
-      this.stamina < 24
+      this.actionState === 'heavy_thrust'
     ) {
       return;
     }
 
-    // Snap umbrella shut instantaneously with crisp mechanical click -> high-stagger lunging thrust!
     this.guardState = 'closed';
     this.umbrellaOpenAmount = 0;
     this.isGliding = false;
-    this.stamina = Math.max(0, this.stamina - 28);
-    this.staminaRegenDelay = 0.7;
 
     this.actionState = 'heavy_thrust';
     this.actionTimer = 0;
-    this.actionDuration = 0.44;
-    this.vx = this.facing * 14.5;
+    this.actionDuration = 0.46;
+    this.vx = this.facing * 15.2;
     this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.28);
 
     this.model.triggerMonocleFlash();
     this.audio.playSnapShutHeavyThrust();
     this.vfx.spawnHeavyThrust(new THREE.Vector3(this.x, this.y, 0), this.facing, this.timeStop.active);
-    this.ripples.spawn(this.x + this.facing * 1.1, this.y, 0, 1.65, 0.78, '#d4f2ff');
+    this.ripples.spawn(this.x + this.facing * 1.1, this.y, 0, 1.65, 0.78, '#d4e6f5');
   }
 
-  private tryUmbrellaSkiffRide(): void {
-    if (this.skiffCooldown > 0 || this.actionState === 'timestop_cast') return;
+  /**
+   * S — Short Controlled Round-Trip Umbrella Skiff (30s CD):
+   * Invincible glide forward across ~35-40% of screen width (6.8m), then automatic smooth return to exact startX!
+   */
+  private tryRoundTripUmbrellaSkiff(): void {
+    if (this.skiffCooldown > 0 || this.actionState === 'timestop_cast' || this.actionState === 'skiff') return;
 
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.facing = -1;
     else if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.facing = 1;
 
+    const bounds = getBoundsForLocation(this.location);
     this.skiffCooldown = this.skiffMaxCooldown;
-    this.skiffRemaining = 1.65;
+    this.skiffStartX = this.x;
+    this.skiffApexX = THREE.MathUtils.clamp(this.x + this.facing * 6.8, bounds.xMin, bounds.xMax);
+    this.skiffPhase = 'forward';
+
     this.guardState = 'closed';
     this.isGliding = false;
-
     this.actionState = 'skiff';
     this.actionTimer = 0;
-    this.actionDuration = 1.65;
-    this.vy = 2.6; // graceful little hop onto the open umbrella skiff!
-    this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.22);
+    this.actionDuration = 1.04; // 0.46s forward + 0.10s poised pivot + 0.48s smooth return!
+    this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.2);
 
     this.model.triggerMonocleFlash();
     this.audio.playSkiffLaunch();
-    this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.35, 0), 28, -this.facing * 4.5, 4.2);
-    this.ripples.spawn(this.x, this.y, 0, 2.0, 0.85, '#9ce4ff');
+    this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.35, 0), 22, -this.facing * 3.8, 3.6);
+    this.ripples.spawn(this.x, this.y, 0, 1.85, 0.8, '#cde2f2');
   }
 
   private tryCaneTapTimeStop(): void {
@@ -393,7 +392,7 @@ export class GlennController {
     this.isGliding = false;
     this.actionState = 'timestop_cast';
     this.actionTimer = 0;
-    this.actionDuration = 0.4;
+    this.actionDuration = 0.42;
     this.vx *= 0.2;
 
     this.timeStop.active = true;
@@ -417,13 +416,12 @@ export class GlennController {
 
     this.model.triggerMonocleFlash();
     this.audio.playAqueousPhantom();
-    this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 1.05, 0), 34, 0, 4.8);
-    this.ripples.spawn(this.x, this.y, 0, 2.2, 0.9, '#7be2ff');
+    this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 1.05, 0), 32, 0, 4.4);
+    this.ripples.spawn(this.x, this.y, 0, 2.1, 0.9, '#c8ddee');
   }
 
-  // === MAIN PHYSICS & STATE TICK (Always runs at full 1.0x real-time for Glenn, even during Time Stop!) ===
+  // === MAIN PHYSICS TICK (Always 1.0x real-time for Glenn, even during Time Stop!) ===
   public update(dt: number, elapsed: number, camera: THREE.PerspectiveCamera): void {
-    // Cooldowns & buffs
     if (this.dodgeCooldown > 0) this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     if (this.skiffCooldown > 0) this.skiffCooldown = Math.max(0, this.skiffCooldown - dt);
     if (this.timeStopCooldown > 0) this.timeStopCooldown = Math.max(0, this.timeStopCooldown - dt);
@@ -432,15 +430,7 @@ export class GlennController {
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     if (this.cameraShakeImpulse > 0) this.cameraShakeImpulse = Math.max(0, this.cameraShakeImpulse - dt * 1.8);
 
-    // Stamina regeneration
-    if (this.staminaRegenDelay > 0) {
-      this.staminaRegenDelay -= dt;
-    } else if (this.stamina < this.maxStamina) {
-      const rate = this.guardState === 'active' ? 14 : 34;
-      this.stamina = Math.min(this.maxStamina, this.stamina + rate * dt);
-    }
-
-    // Time-Stop timer & delayed-execution shatter release
+    // Time Stop countdown & simultaneous delayed slash shatter!
     if (this.timeStop.active) {
       this.timeStop.remaining -= dt;
       this.timeStop.strength = Math.min(1, this.timeStop.strength + dt * 6.5);
@@ -451,15 +441,13 @@ export class GlennController {
         this.timeStop.remaining = 0;
         const detonated = this.vfx.releaseFrozenTimeStopSlashes();
         this.audio.playTimeStopResume(detonated > 0);
-        if (detonated > 0) {
-          this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.36);
-        }
+        if (detonated > 0) this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.36);
       }
     } else if (this.timeStop.strength > 0) {
       this.timeStop.strength = Math.max(0, this.timeStop.strength - dt * 4.5);
     }
 
-    // Aqueous Phantom Form active timer & ambient raindrop water-impact bursts!
+    // Aqueous Phantom raindrop ripple bursts
     if (this.aqueousRemaining > 0) {
       this.aqueousRemaining = Math.max(0, this.aqueousRemaining - dt);
       this.phantomRippleBurst = Math.max(0, this.phantomRippleBurst - dt * 2.5);
@@ -476,10 +464,9 @@ export class GlennController {
       }
     }
 
-    // 360° Mouse Aiming (Ground-Clamped so open umbrella NEVER dips below the ground plane!)
     this.updateUmbrellaAim(camera);
 
-    // Umbrella Deploy Wind-up (`0.22s` vulnerable startup -> Active Guard!)
+    // Umbrella 0.22s windup -> Active Guard
     if (this.mouseRightDown && this.guardState === 'closed' && this.canEnterGuard()) {
       this.beginUmbrellaDeploy();
     }
@@ -491,64 +478,105 @@ export class GlennController {
       }
     }
 
-    // Animate visual umbrellaOpenAmount smoothly
     const targetOpen =
       this.actionState === 'skiff'
         ? 1.0
         : this.guardState === 'active'
           ? 1.0
           : this.guardState === 'deploying'
-            ? this.guardWindupProgress
+            ? Math.min(1, this.guardWindupTimer / this.guardWindupDuration)
             : 0.0;
-    const openSpeed = this.actionState === 'heavy_thrust' ? 30 : 12;
+    const openSpeed = this.actionState === 'heavy_thrust' ? 32 : 13;
     this.umbrellaOpenAmount = THREE.MathUtils.lerp(
       this.umbrellaOpenAmount,
       targetOpen,
       Math.min(1, dt * openSpeed)
     );
 
-    // Horizontal & Vertical Action / Movement Physics
+    const bounds = getBoundsForLocation(this.location);
     const moveDir =
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
 
+    const prevY = this.y;
+
     if (this.actionState === 'skiff') {
+      // Short Controlled Round-Trip Umbrella Skiff: Forward -> Poised Pivot -> Exact Automatic Return!
       this.actionTimer += dt;
-      this.skiffRemaining = Math.max(0, this.skiffRemaining - dt);
-      // Slight steering allowed while gliding rapidly atop the umbrella skiff!
-      if (moveDir !== 0 && moveDir !== this.facing) {
-        this.vx = THREE.MathUtils.lerp(this.vx, this.facing * 12.5, dt * 4);
+      const forwardEnd = 0.46;
+      const turnEnd = 0.56;
+      const totalEnd = this.actionDuration;
+      const prevX = this.x;
+
+      if (this.actionTimer <= forwardEnd) {
+        this.skiffPhase = 'forward';
+        const t = this.actionTimer / forwardEnd;
+        const easeOut = 1 - Math.pow(1 - t, 2.3);
+        this.x = THREE.MathUtils.lerp(this.skiffStartX, this.skiffApexX, easeOut);
+      } else if (this.actionTimer <= turnEnd) {
+        this.skiffPhase = 'turn';
+        this.x = this.skiffApexX;
+      } else if (this.actionTimer < totalEnd) {
+        this.skiffPhase = 'return';
+        const t = (this.actionTimer - turnEnd) / (totalEnd - turnEnd);
+        const easeInOut = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        this.x = THREE.MathUtils.lerp(this.skiffApexX, this.skiffStartX, easeInOut);
       } else {
-        this.vx = this.facing * 17.4;
-      }
-
-      // Continuous hydro-wake droplets & ripples beneath umbrella skiff
-      this.skiffWakeTimer -= dt;
-      if (this.skiffWakeTimer <= 0) {
-        this.skiffWakeTimer = 0.045;
-        this.vfx.spawnWaterBurst(new THREE.Vector3(this.x - this.facing * 0.4, this.y + 0.25, 0), 5, -this.facing * 3.8, 2.2);
-        this.ripples.spawn(this.x, getGroundHeight(this.x), 0, 1.25, 0.6, '#9ce4ff');
-      }
-
-      if (this.skiffRemaining <= 0) {
+        this.x = this.skiffStartX;
+        this.skiffPhase = 'none';
         this.actionState = 'idle';
-        this.vx *= 0.45;
+        this.vx = 0;
+      }
+
+      this.vx = (this.x - prevX) / Math.max(0.001, dt);
+      const hopArc = Math.sin(Math.min(1, this.actionTimer / totalEnd) * Math.PI) * 0.28;
+      this.y = getGroundHeightForLocation(this.location, this.x) + hopArc;
+      this.vy = 0;
+      this.isGrounded = true;
+
+      this.skiffWakeTimer -= dt;
+      if (this.skiffWakeTimer <= 0 && this.actionState === 'skiff') {
+        this.skiffWakeTimer = 0.045;
+        const wakeDir = this.skiffPhase === 'return' ? this.facing : -this.facing;
+        this.vfx.spawnWaterBurst(new THREE.Vector3(this.x + wakeDir * 0.4, this.y + 0.18, 0), 5, wakeDir * 3.2, 2.0);
+        this.ripples.spawn(this.x, getGroundHeightForLocation(this.location, this.x), 0, 1.2, 0.56, '#c8dcee');
       }
     } else if (this.actionState === 'dodge') {
+      // True Liquid-Water Dodge (`SPACE`): translucent rainwater wave surging across the ground!
       this.actionTimer += dt;
-      this.vx = THREE.MathUtils.lerp(this.vx, this.facing * 6.0, dt * 3.2);
+      const p = this.actionTimer / this.actionDuration;
+      this.vx = THREE.MathUtils.lerp(this.facing * 17.5, this.facing * 5.2, p);
+      this.x = THREE.MathUtils.clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      this.vy -= 22 * dt;
+      this.y += this.vy * dt;
+      this.resolveVerticalCollision(prevY);
+
+      this.vfx.updateWaterDodgeWave(this.isDissolvedInWaterDodge, this.x, this.y, this.facing, p);
+
       this.dodgeSplashTimer -= dt;
       if (this.dodgeSplashTimer <= 0) {
-        this.dodgeSplashTimer = 0.05;
-        this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.65, 0), 4, -this.facing * 2.0, 2.4);
-        this.ripples.spawn(this.x, this.y, 0, 0.85, 0.55, '#7dd6ff');
+        this.dodgeSplashTimer = 0.032;
+        this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.48, 0), 6, -this.facing * 2.8, 2.6);
+        this.ripples.spawn(this.x, this.y, 0, 0.95, 0.54, '#c4d8ea');
       }
+
+      // Trigger upward splash fountain column right as Glenn reforms into his human form!
+      if (!this.dodgeReformed && this.actionTimer >= this.actionDuration - 0.08) {
+        this.dodgeReformed = true;
+        this.vfx.spawnWaterReformColumn(this.x, this.y);
+      }
+
       if (this.actionTimer >= this.actionDuration) {
+        this.vfx.updateWaterDodgeWave(false, this.x, this.y, this.facing, 1);
         this.actionState = this.isGrounded ? 'idle' : 'fall';
       }
     } else if (this.actionState === 'timestop_cast') {
       this.actionTimer += dt;
       this.vx = THREE.MathUtils.lerp(this.vx, 0, dt * 14);
+      this.x = THREE.MathUtils.clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      this.vy -= 28.5 * dt;
+      this.y += this.vy * dt;
+      this.resolveVerticalCollision(prevY);
       if (this.actionTimer >= this.actionDuration) {
         this.actionState = this.isGrounded ? 'idle' : 'fall';
       }
@@ -559,72 +587,55 @@ export class GlennController {
       this.actionState === 'heavy_thrust'
     ) {
       this.actionTimer += dt;
-      this.vx = THREE.MathUtils.lerp(this.vx, 0, dt * (this.actionState === 'heavy_thrust' ? 5.5 : 8.5));
+      this.vx = THREE.MathUtils.lerp(this.vx, 0, dt * (this.actionState === 'heavy_thrust' ? 5.2 : 8.2));
+      this.x = THREE.MathUtils.clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      this.vy -= 28.5 * dt;
+      this.y += this.vy * dt;
+      this.resolveVerticalCollision(prevY);
+
       if (this.actionTimer >= this.actionDuration) {
-        if (this.queuedAttack && this.stamina >= 12) {
+        if (this.queuedAttack) {
           this.executeComboHit();
         } else {
           this.actionState = this.isGrounded ? 'idle' : 'fall';
         }
       }
     } else {
-      // Standard locomotion (walking, guarding pace, or airborne movement / umbrella glide!)
+      // Standard locomotion + jump + open-umbrella slow-fall glide!
       const isGuarding = this.guardState !== 'closed';
       const maxSpeed = isGuarding ? (this.isGrounded ? 3.9 : 6.1) : 7.6;
       const accel = this.isGrounded ? 42 : 24;
-      const targetVx = moveDir * maxSpeed;
-      this.vx = THREE.MathUtils.lerp(this.vx, targetVx, Math.min(1, dt * (accel / 4)));
+      this.vx = THREE.MathUtils.lerp(this.vx, moveDir * maxSpeed, Math.min(1, dt * (accel / 4)));
       if (Math.abs(this.vx) < 0.05 && moveDir === 0) this.vx = 0;
 
-      if (!isGuarding && moveDir !== 0) {
-        this.facing = moveDir > 0 ? 1 : -1;
-      }
+      if (!isGuarding && moveDir !== 0) this.facing = moveDir > 0 ? 1 : -1;
 
-      // Jump execution with coyote time & jump buffer
       if (this.jumpBufferTimer > 0 && (this.isGrounded || this.coyoteTimer > 0)) {
         this.vy = 11.8;
         this.isGrounded = false;
         this.coyoteTimer = 0;
         this.jumpBufferTimer = 0;
-        this.audio.playJump(getGroundMaterial(this.x) === 'puddle');
-        this.ripples.spawn(this.x, this.y, 0, 1.05, 0.65, '#bfe2f8');
+        const mat = getGroundMaterialForLocation(this.location, this.x);
+        this.audio.playJump(mat === 'puddle');
+        if (mat === 'puddle' || mat === 'stone') {
+          this.ripples.spawn(this.x, this.y, 0, 1.05, 0.65, '#c2d8ea');
+        }
       }
+
+      const umbrellaOpenEnough = this.guardState === 'active' || this.umbrellaOpenAmount > 0.55;
+      this.isGliding = !this.isGrounded && this.vy < 0 && umbrellaOpenEnough;
+
+      if (this.isGliding) {
+        this.vy = Math.max(-2.15, this.vy - 9.5 * dt);
+      } else {
+        this.vy = Math.max(-24, this.vy - 28.5 * dt);
+      }
+
+      this.x = THREE.MathUtils.clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      this.y += this.vy * dt;
+      this.resolveVerticalCollision(prevY);
     }
 
-    // Umbrella Open Slow-Fall Glide!
-    // If umbrella is open originally OR opened in mid-air while descending, fall gracefully slowly!
-    const umbrellaOpenEnough = this.guardState === 'active' || this.umbrellaOpenAmount > 0.55;
-    this.isGliding = !this.isGrounded && this.vy < 0 && umbrellaOpenEnough && this.actionState !== 'skiff';
-
-    // Gravity & vertical integration
-    const prevY = this.y;
-    if (this.actionState === 'skiff') {
-      // Skiff hovers effortlessly right above terrain contours!
-      const groundAtX = getGroundHeight(this.x);
-      this.vy -= 14 * dt;
-      this.y += this.vy * dt;
-      if (this.y <= groundAtX) {
-        this.y = groundAtX;
-        this.vy = 0;
-        this.isGrounded = true;
-      }
-    } else if (this.isGliding) {
-      // Slow-fall umbrella descent!
-      this.vy = Math.max(-2.15, this.vy - 9.5 * dt);
-      this.y += this.vy * dt;
-    } else {
-      this.vy -= 28.5 * dt;
-      this.vy = Math.max(-24, this.vy);
-      this.y += this.vy * dt;
-    }
-
-    // Horizontal movement clamped to Fogbell Town boundaries
-    this.x = THREE.MathUtils.clamp(this.x + this.vx * dt, WORLD_MIN_X, WORLD_MAX_X);
-
-    // Terrain & Elevated Platform landing collision
-    this.resolveVerticalCollision(prevY);
-
-    // Update idle / walk / jump / fall / glide presentation state
     if (
       this.actionState === 'idle' ||
       this.actionState === 'walk' ||
@@ -639,21 +650,20 @@ export class GlennController {
       }
     }
 
-    // Wet cobblestone footstep splashes & acoustics
+    // Footsteps & wet puddle splashes
     if (this.isGrounded && Math.abs(this.vx) > 0.8 && this.actionState === 'walk') {
       this.footstepTimer -= dt * (Math.abs(this.vx) / 7.2);
       if (this.footstepTimer <= 0) {
         this.footstepTimer = 0.34;
-        const mat = getGroundMaterial(this.x);
+        const mat = getGroundMaterialForLocation(this.location, this.x);
         this.audio.playFootstep(mat);
-        if (mat === 'puddle' || mat === 'stone' || mat === 'bridge') {
-          this.ripples.spawn(this.x, this.y, (Math.random() - 0.5) * 0.28, 0.62, 0.58, '#b6dcf5');
+        if (this.location === 'exterior' && (mat === 'puddle' || mat === 'stone' || mat === 'bridge')) {
+          this.ripples.spawn(this.x, this.y, (Math.random() - 0.5) * 0.28, 0.62, 0.58, '#bfd6e8');
           this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.08, 0), 4, -this.facing * 0.8, 1.3);
         }
       }
     }
 
-    // Sync 3D model transform & skeletal/cloth/umbrella animations!
     this.model.root.position.set(this.x, this.y, 0);
     this.model.updateVisuals({
       dt,
@@ -663,14 +673,16 @@ export class GlennController {
       facing: this.facing,
       action: this.actionState,
       actionTimer: this.actionTimer,
+      actionDuration: this.actionDuration,
       guardState: this.guardState,
       umbrellaOpenAmount: this.umbrellaOpenAmount,
       umbrellaAimAngle: this.umbrellaAimAngle,
       isAirborne: !this.isGrounded,
       isGliding: this.isGliding,
-      isAqueousDodge: this.actionState === 'dodge',
+      isDissolvedInWaterDodge: this.isDissolvedInWaterDodge,
       isAqueousPhantom: this.aqueousRemaining > 0,
       phantomRippleBurst: this.phantomRippleBurst,
+      skiffPhase: this.skiffPhase,
     });
   }
 
@@ -687,33 +699,28 @@ export class GlennController {
     this.raycaster.setFromCamera(this.mouseNdc, camera);
     if (!this.raycaster.ray.intersectPlane(this.aimPlane, this.aimHitPoint)) return;
 
-    const shoulderX = this.x;
-    const shoulderY = this.y + 1.28;
-    const dx = this.aimHitPoint.x - shoulderX;
-    const dy = this.aimHitPoint.y - shoulderY;
+    const dx = this.aimHitPoint.x - this.x;
+    const dy = this.aimHitPoint.y - (this.y + 1.28);
 
-    // 360° aiming around Glenn, strictly clamped so umbrella angle NEVER dips below ground plane!
     let rawAngle = Math.atan2(dy, dx);
     if (rawAngle < 0) {
-      // Below horizontal: clamp smoothly to ground-level horizontal on whichever side the cursor points!
       rawAngle = dx >= 0 ? 0.04 : Math.PI - 0.04;
     }
     this.umbrellaAimAngle = THREE.MathUtils.clamp(rawAngle, 0.04, Math.PI - 0.04);
 
-    // While actively guarding, face toward the aimed side (with slight deadzone straight overhead)
     if (this.guardState !== 'closed' && Math.abs(dx) > 0.35) {
       this.facing = dx >= 0 ? 1 : -1;
     }
   }
 
   private resolveVerticalCollision(prevY: number): void {
-    const baseGroundY = getGroundHeight(this.x);
+    const baseGroundY = getGroundHeightForLocation(this.location, this.x);
     let landed = false;
     let landingY = baseGroundY;
 
-    // 1. Check elevated one-way Gothic platforms when falling or standing atop them
-    if (this.vy <= 0.1 && this.actionState !== 'skiff') {
-      for (const p of WORLD_PLATFORMS) {
+    if (this.vy <= 0.1) {
+      const plats = getPlatformsForLocation(this.location);
+      for (const p of plats) {
         if (this.x >= p.xMin - 0.25 && this.x <= p.xMax + 0.25) {
           if (prevY >= p.y - 0.28 && this.y <= p.y + 0.06) {
             if (!landed || p.y > landingY) {
@@ -725,9 +732,7 @@ export class GlennController {
       }
     }
 
-    // 2. Check continuous town terrain / arched bridge / stairs
     if (!landed) {
-      // Snap cleanly when walking down slopes or arched bridge so Glenn never "hops" off stairs
       const slopeSnap = this.isGrounded && this.vy <= 0 ? 0.55 : 0.06;
       if (this.y <= baseGroundY + slopeSnap) {
         landingY = baseGroundY;
@@ -744,9 +749,12 @@ export class GlennController {
       this.coyoteTimer = 0.11;
 
       if (wasAirborne && impactSpeed > 3.5) {
-        this.audio.playFootstep(getGroundMaterial(this.x), 1.3);
-        this.ripples.spawn(this.x, this.y, 0, 1.15, 0.65, '#c4e6ff');
-        this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.08, 0), 10, 0, 2.4);
+        const mat = getGroundMaterialForLocation(this.location, this.x);
+        this.audio.playFootstep(mat, 1.3);
+        if (this.location === 'exterior') {
+          this.ripples.spawn(this.x, this.y, 0, 1.15, 0.65, '#c6dcf0');
+          this.vfx.spawnWaterBurst(new THREE.Vector3(this.x, this.y + 0.08, 0), 10, 0, 2.4);
+        }
       }
     } else {
       this.isGrounded = false;

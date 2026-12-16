@@ -1,15 +1,9 @@
 :root {
-  --glass-bg: rgba(15, 20, 28, 0.75);
-  --glass-bg-deep: rgba(10, 14, 21, 0.86);
+  --glass-bg: rgba(13, 18, 26, 0.72);
   --bronze: #b89b6a;
-  --bronze-bright: #e0c591;
-  --bronze-dim: rgba(184, 155, 106, 0.42);
+  --bronze-bright: #e3c894;
+  --silver: #d4dfe9;
   --text-ivory: #ece6d8;
-  --text-muted: #9aa6b8;
-  --crimson: #8f2432;
-  --crimson-bright: #bf394b;
-  --stamina: #8da87c;
-  --aqua: #78d8ff;
   --font-serif: 'Cinzel', 'Cormorant Garamond', 'Noto Serif SC', Georgia, serif;
 }
 
@@ -27,7 +21,7 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0b101a;
+  background: #080c14;
   font-family: var(--font-serif);
   color: var(--text-ivory);
 }
@@ -46,579 +40,170 @@ body,
   z-index: 10;
 }
 
-/* === SHARED GOTHIC FILIGREE PANEL === */
-.gothic-panel {
-  background: var(--glass-bg);
-  border: 1px solid var(--bronze);
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.48),
-    inset 0 0 0 1px rgba(184, 155, 106, 0.16);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  position: relative;
+/* === MINIMALIST TOP-LEFT ONLY STATUS: GLENN WINSTON + 3 SILVER POCKET-WATCH / LANTERN SEALS === */
+.glenn-vitals {
+  position: absolute;
+  top: 24px;
+  left: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 18px 12px 16px;
+  background: linear-gradient(90deg, rgba(13, 18, 26, 0.78), rgba(13, 18, 26, 0.42) 82%, rgba(13, 18, 26, 0));
+  border-left: 2px solid var(--bronze);
 }
 
-.gothic-panel::before,
-.gothic-panel::after {
-  content: '✦';
-  position: absolute;
-  color: var(--bronze-bright);
-  font-size: 9px;
-  line-height: 1;
-  pointer-events: none;
-}
-.gothic-panel::before {
-  top: -5px;
-  left: -4px;
-}
-.gothic-panel::after {
-  bottom: -5px;
-  right: -4px;
+.glenn-title {
+  font-size: 14px;
+  letter-spacing: 0.16em;
+  color: var(--text-ivory);
+  font-weight: 500;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
 }
 
-/* === TOP-LEFT: GLENN WINSTON SOULSLIKE VITALITY & STANCE PLATE === */
-.status-plate {
-  position: absolute;
-  top: 20px;
-  left: 22px;
+.seal-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 11px 16px 12px 13px;
-  min-width: 325px;
-  pointer-events: auto;
+  gap: 12px;
 }
 
-.crest-badge {
-  width: 46px;
-  height: 46px;
-  border: 1px solid var(--bronze);
-  background: radial-gradient(circle at 35% 30%, rgba(184, 155, 106, 0.2), rgba(10, 14, 22, 0.92));
+.hp-seal {
+  width: 34px;
+  height: 38px;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  position: relative;
+  transition: transform 0.35s ease, opacity 0.35s ease, filter 0.35s ease;
 }
 
-.crest-badge svg {
-  width: 28px;
-  height: 28px;
+.hp-seal svg {
+  width: 34px;
+  height: 38px;
+  overflow: visible;
 }
 
-.status-bars {
-  flex: 1;
+.hp-seal.intact {
+  filter: drop-shadow(0 0 8px rgba(232, 200, 134, 0.55));
+}
+
+.hp-seal.intact .seal-flame {
+  animation: lanternPulse 2.8s ease-in-out infinite;
+}
+
+.hp-seal.shattered {
+  opacity: 0.34;
+  transform: scale(0.88);
+  filter: grayscale(100%) brightness(0.65);
+}
+
+.hp-seal.shattered .seal-flame {
+  opacity: 0;
+}
+
+.hp-seal.shattered .seal-crack {
+  opacity: 0.92;
+}
+
+.seal-crack {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+@keyframes lanternPulse {
+  0%, 100% { opacity: 0.88; }
+  50% { opacity: 1; }
+}
+
+/* === FLOATING WORLD ENTRANCE PROMPT ([F] Enter / 进入) === */
+.door-prompt {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 6px 15px;
+  background: rgba(13, 18, 26, 0.84);
+  border: 1px solid var(--bronze);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(6px);
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.status-name-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.status-name {
-  font-size: 13px;
-  letter-spacing: 0.08em;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
   color: var(--text-ivory);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.door-prompt.visible {
+  opacity: 1;
+}
+
+.door-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid var(--bronze-bright);
+  background: rgba(184, 155, 106, 0.2);
+  color: var(--bronze-bright);
+  font-size: 11px;
   font-weight: 600;
 }
 
-.status-name span {
-  font-size: 11px;
+.door-sub {
   color: var(--bronze-bright);
-  font-weight: 400;
-  margin-left: 6px;
-}
-
-.bar-track {
-  width: 100%;
-  height: 7px;
-  background: rgba(6, 9, 14, 0.85);
-  border: 1px solid rgba(184, 155, 106, 0.45);
-  position: relative;
-  overflow: hidden;
-}
-
-.bar-track.stamina-track {
-  height: 5px;
-  width: 86%;
-}
-
-.bar-fill {
-  height: 100%;
-  transition: width 0.08s linear;
-}
-
-.bar-fill.hp {
-  background: linear-gradient(90deg, #5c1420, var(--crimson-bright));
-  box-shadow: 0 0 8px rgba(191, 57, 75, 0.45);
-}
-
-.bar-fill.stamina {
-  background: linear-gradient(90deg, #566e4a, #a6c493);
-}
-
-.stance-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 2px;
   font-size: 11px;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
 }
 
-.stance-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--bronze-bright);
-}
-
-.stance-pill.active-guard {
-  color: var(--aqua);
-  text-shadow: 0 0 8px rgba(120, 216, 255, 0.5);
-}
-
-.stance-pill.deploying {
-  color: #f0b868;
-}
-
-.stance-pill.invincible {
-  color: #b0eeff;
-}
-
-.deploy-meter {
-  width: 52px;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.14);
-  overflow: hidden;
-  display: inline-block;
-  vertical-align: middle;
-}
-
-.deploy-meter-fill {
-  height: 100%;
-  background: #f0b868;
-  width: 0%;
-}
-
-/* === TOP-CENTER: SOULSLIKE ZONE ARRIVAL BANNER === */
-.zone-banner {
+/* === SUBTLE AUTO-FADING SOULSLIKE ZONE ARRIVAL TITLE === */
+.zone-title-fade {
   position: absolute;
-  top: 78px;
+  top: 72px;
   left: 50%;
-  transform: translateX(-50%) translateY(-8px);
+  transform: translateX(-50%) translateY(-6px);
   text-align: center;
   opacity: 0;
-  transition: opacity 0.75s ease, transform 0.75s ease;
+  transition: opacity 0.85s ease, transform 0.85s ease;
   pointer-events: none;
-  padding: 10px 38px;
-  background: linear-gradient(90deg, rgba(15, 20, 28, 0), rgba(15, 20, 28, 0.72) 22%, rgba(15, 20, 28, 0.72) 78%, rgba(15, 20, 28, 0));
+  padding: 8px 36px;
 }
 
-.zone-banner.visible {
+.zone-title-fade.visible {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
 
-.zone-banner-title {
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
+.zone-title-main {
+  font-size: 20px;
+  letter-spacing: 0.22em;
   color: var(--text-ivory);
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
 }
 
-.zone-banner-rule {
+.zone-title-rule {
   height: 1px;
-  width: 300px;
+  width: 240px;
   margin: 6px auto;
   background: linear-gradient(90deg, transparent, var(--bronze), transparent);
 }
 
-.zone-banner-sub {
-  font-size: 12px;
+.zone-title-sub {
+  font-size: 11px;
   letter-spacing: 0.16em;
   color: var(--bronze-bright);
-  text-transform: uppercase;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
 }
 
-/* === BOTTOM-LEFT: SKILL MEDALLIONS (SPACE / S / E / Q) === */
-.skill-dock {
-  position: absolute;
-  bottom: 20px;
-  left: 22px;
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  pointer-events: auto;
-  z-index: 15;
-}
-
-.skill-slot {
-  width: 76px;
-  padding: 7px 5px 6px;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
-  transition: border-color 0.2s ease, transform 0.15s ease;
-}
-
-.skill-slot.ready {
-  border-color: var(--bronze);
-}
-
-.skill-slot.active-skill {
-  border-color: var(--aqua);
-  box-shadow: 0 0 18px rgba(120, 216, 255, 0.45), inset 0 0 10px rgba(120, 216, 255, 0.18);
-  transform: translateY(-2px);
-}
-
-.skill-slot.on-cooldown {
-  border-color: rgba(184, 155, 106, 0.34);
-}
-
-.skill-slot.on-cooldown .skill-name-zh,
-.skill-slot.on-cooldown .skill-name-en,
-.skill-slot.on-cooldown .skill-key {
-  opacity: 0.24;
-}
-
-.skill-cd-mask {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 0%;
-  background: rgba(7, 11, 18, 0.78);
-  border-top: 1px solid rgba(184, 155, 106, 0.55);
-  pointer-events: none;
-}
-
-.skill-key {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--bronze-bright);
-  border: 1px solid var(--bronze-dim);
-  display: inline-block;
-  padding: 1px 6px;
-  margin-bottom: 4px;
-  background: rgba(8, 12, 18, 0.75);
-  position: relative;
-  z-index: 2;
-  transition: opacity 0.15s ease;
-}
-
-.skill-name-zh {
-  font-size: 12px;
-  color: var(--text-ivory);
-  line-height: 1.25;
-  position: relative;
-  z-index: 2;
-  transition: opacity 0.15s ease;
-}
-
-.skill-name-en {
-  font-size: 9px;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  margin-top: 2px;
-  position: relative;
-  z-index: 2;
-  transition: opacity 0.15s ease;
-}
-
-.skill-cd-text {
-  position: absolute;
+/* === SMOOTH FADE-TO-BLACK INTERIOR TRANSITION CURTAIN === */
+.fade-curtain {
+  position: fixed;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--bronze-bright);
-  text-shadow: 0 2px 8px #000, 0 0 12px rgba(0, 0, 0, 0.95);
-  z-index: 3;
-  pointer-events: none;
-}
-
-/* === TOP-RIGHT: COMPACT WORLD & ATMOSPHERE DRAWER === */
-.world-controls-wrap {
-  position: absolute;
-  top: 20px;
-  right: 22px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  pointer-events: auto;
-  z-index: 45;
-}
-
-.top-bar-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  font-size: 11px;
-}
-
-.zone-chip {
-  color: var(--bronze-bright);
-  letter-spacing: 0.06em;
-  padding-right: 8px;
-  border-right: 1px solid var(--bronze-dim);
-  white-space: nowrap;
-}
-
-.hud-btn {
-  background: rgba(18, 24, 34, 0.65);
-  border: 1px solid rgba(184, 155, 106, 0.36);
-  color: var(--text-ivory);
-  font-family: var(--font-serif);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  padding: 4px 9px;
-  cursor: pointer;
-  transition: all 0.16s ease;
-  white-space: nowrap;
-}
-
-.hud-btn:hover {
-  border-color: var(--bronze-bright);
-  background: rgba(184, 155, 106, 0.18);
-}
-
-.hud-btn.active {
-  border-color: var(--bronze-bright);
-  background: rgba(184, 155, 106, 0.28);
-  color: #fff6e0;
-}
-
-.drawer-panel {
-  padding: 11px 13px;
-  width: 342px;
-  max-height: calc(100vh - 90px);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  background: rgba(12, 16, 24, 0.92);
-}
-
-.drawer-panel.hidden {
-  display: none;
-}
-
-.drawer-section-title {
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  color: var(--bronze);
-  text-transform: uppercase;
-  margin-bottom: 5px;
-}
-
-.btn-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-/* === BOTTOM-RIGHT: CONTROLS LEGEND === */
-.controls-legend {
-  position: absolute;
-  bottom: 20px;
-  right: 22px;
-  padding: 9px 13px;
-  width: 280px;
-  pointer-events: auto;
-  font-size: 11px;
-  line-height: 1.5;
-  z-index: 15;
-}
-
-.controls-legend.collapsed {
-  width: auto;
-  padding: 7px 12px;
-}
-
-.controls-legend.collapsed .controls-list {
-  display: none;
-}
-
-.controls-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--bronze-bright);
-  letter-spacing: 0.1em;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.controls-list {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--bronze-dim);
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 10px;
-  color: var(--text-muted);
-}
-
-.controls-list kbd {
-  color: var(--text-ivory);
-  font-family: var(--font-serif);
-  font-size: 10px;
-  border: 1px solid var(--bronze-dim);
-  background: rgba(8, 12, 18, 0.72);
-  padding: 0 5px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-/* === TIME-STOP STATUS PILL (cleanly clear of top HUD panels) === */
-.timestop-banner {
-  position: absolute;
-  top: 76px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 5px 18px;
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  color: #e6f4ff;
-  border: 1px solid rgba(186, 224, 255, 0.75);
-  background: rgba(12, 18, 28, 0.85);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  pointer-events: none;
-  z-index: 30;
-  white-space: nowrap;
-}
-
-.timestop-banner.active {
-  opacity: 1;
-}
-
-/* === MINIMALIST WORLD POSITION BAR === */
-.world-progress-strip {
-  position: absolute;
-  bottom: 7px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(260px, 34vw);
-  height: 3px;
-  background: rgba(15, 20, 28, 0.7);
-  border: 1px solid rgba(184, 155, 106, 0.35);
-  z-index: 12;
-}
-
-.world-progress-marker {
-  position: absolute;
-  top: -3px;
-  width: 7px;
-  height: 7px;
-  background: var(--bronze-bright);
-  transform: translateX(-50%) rotate(45deg);
-  box-shadow: 0 0 8px rgba(224, 197, 145, 0.8);
-}
-
-.hud-hidden .status-plate,
-.hud-hidden .skill-dock,
-.hud-hidden .controls-legend,
-.hud-hidden .drawer-panel,
-.hud-hidden .world-progress-strip {
+  background: #04060b;
   opacity: 0;
   pointer-events: none;
-}
-
-/* === COMPACT & STEAM DECK / SMALL VIEWPORT RESPONSIVE SCALING === */
-@media (max-width: 960px) {
-  .status-plate {
-    top: 10px;
-    left: 10px;
-    min-width: 225px;
-    padding: 7px 10px;
-    gap: 8px;
-  }
-  .crest-badge {
-    width: 34px;
-    height: 34px;
-  }
-  .crest-badge svg {
-    width: 20px;
-    height: 20px;
-  }
-  .status-name {
-    font-size: 11px;
-  }
-  .status-name span {
-    display: none;
-  }
-  .stance-row {
-    font-size: 10px;
-  }
-  .world-controls-wrap {
-    top: 10px;
-    right: 10px;
-  }
-  .top-bar-strip {
-    padding: 4px 7px;
-    gap: 4px;
-  }
-  .zone-chip {
-    font-size: 10px;
-    padding-right: 6px;
-  }
-  .hud-btn {
-    font-size: 10px;
-    padding: 3px 6px;
-  }
-  .drawer-panel {
-    width: 290px;
-    padding: 9px 10px;
-  }
-  .skill-dock {
-    bottom: 14px;
-    left: 10px;
-    gap: 6px;
-  }
-  .skill-slot {
-    width: 60px;
-    padding: 5px 3px;
-  }
-  .skill-key {
-    font-size: 9px;
-    padding: 0 4px;
-  }
-  .skill-name-zh {
-    font-size: 10px;
-  }
-  .skill-name-en {
-    font-size: 8px;
-  }
-  .controls-legend {
-    bottom: 14px;
-    right: 10px;
-    font-size: 10px;
-    width: 235px;
-  }
-  .timestop-banner {
-    top: 56px;
-    font-size: 10px;
-    padding: 3px 12px;
-  }
-  .zone-banner {
-    top: 66px;
-  }
-  .zone-banner-title {
-    font-size: 16px;
-  }
+  z-index: 90;
 }

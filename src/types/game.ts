@@ -1,6 +1,15 @@
 export type LightingMode = 'overcast' | 'twilight' | 'fullmoon';
 
-export type WeatherMode = 'mist' | 'heavy_fog' | 'drizzle' | 'storm_leaves';
+export type WeatherMode = 'mist' | 'heavy_fog' | 'drizzle' | 'storm_leaves' | 'tempest';
+
+export type AcousticEnvironment = 'outdoor' | 'indoor_windowed' | 'underground';
+
+export type LocationId =
+  | 'exterior'
+  | 'tenement_interior'
+  | 'cathedral_nave'
+  | 'alchemical_lab'
+  | 'bell_tower_interior';
 
 export type UmbrellaGuardState = 'closed' | 'deploying' | 'active';
 
@@ -18,7 +27,7 @@ export type CharacterActionState =
   | 'skiff'
   | 'timestop_cast';
 
-export type GroundMaterial = 'stone' | 'wood' | 'bridge' | 'puddle' | 'cliff';
+export type GroundMaterial = 'stone' | 'wood' | 'bridge' | 'puddle' | 'cliff' | 'marble';
 
 export interface PlatformDef {
   id: string;
@@ -41,46 +50,38 @@ export interface ZoneDef {
   xMin: number;
   xMax: number;
   spawnX: number;
-  defaultLighting: LightingMode;
+  lighting: LightingMode;
+  weather: WeatherMode;
   cameraHeightOffset: number;
   cameraDistance: number;
 }
 
+export interface DoorwayDef {
+  id: string;
+  fromLocation: LocationId;
+  toLocation: LocationId;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  promptZh: string;
+  promptEn: string;
+  actionLabelZh: string;
+  actionLabelEn: string;
+}
+
 export interface HudSnapshot {
-  hp: number;
-  maxHp: number;
-  stamina: number;
-  maxStamina: number;
+  hpSeals: number; // 0..3 Silver Pocket-Watch / Lantern Seals (3 hits = death)
+  maxHpSeals: number;
   guardState: UmbrellaGuardState;
-  guardWindupProgress: number; // 0..1 during 0.22s startup
-  umbrellaOpenAmount: number; // 0..1 visual open
-  umbrellaAngle: number; // radians, clamped above ground
   actionState: CharacterActionState;
-  comboStep: number;
-  isInvincible: boolean;
-  isAirborne: boolean;
-  isGliding: boolean;
-  isAqueousPhantom: boolean;
-  aqueousRemaining: number;
-  aqueousDuration: number;
   timeStopRemaining: number;
-  timeStopDuration: number;
-  skiffRemaining: number;
-  skiffCooldown: number;
-  skiffMaxCooldown: number;
-  timeStopCooldown: number;
-  timeStopMaxCooldown: number;
-  phantomCooldown: number;
-  phantomMaxCooldown: number;
-  dodgeCooldown: number;
-  currentZone: ZoneDef;
-  playerX: number;
-  playerY: number;
-  facing: 1 | -1;
-  lightingMode: LightingMode;
-  autoLighting: boolean;
-  weatherMode: WeatherMode;
-  dofEnabled: boolean;
-  audioMuted: boolean;
-  fps: number;
+  zoneTitleZh: string;
+  zoneTitleEn: string;
+  zoneSubtitleZh: string;
+  zoneSubtitleEn: string;
+  locationId: LocationId;
+  nearbyDoorway: DoorwayDef | null;
+  doorwayScreenPos: { x: number; y: number } | null;
+  fadeOpacity: number; // 0..1 smooth black transition when entering/exiting buildings
 }
