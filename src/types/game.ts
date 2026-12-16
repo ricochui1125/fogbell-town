@@ -1,6 +1,6 @@
 export type LightingMode = 'overcast' | 'twilight' | 'fullmoon';
 
-export type WeatherMode = 'mist' | 'heavy_fog' | 'drizzle' | 'storm_leaves' | 'tempest';
+export type WeatherMode = 'heavy_fog' | 'drizzle' | 'storm_leaves' | 'tempest';
 
 export type AcousticEnvironment = 'outdoor' | 'indoor_windowed' | 'underground';
 
@@ -27,19 +27,7 @@ export type CharacterActionState =
   | 'skiff'
   | 'timestop_cast';
 
-export type GroundMaterial = 'stone' | 'wood' | 'bridge' | 'puddle' | 'cliff' | 'marble';
-
-export interface PlatformDef {
-  id: string;
-  xMin: number;
-  xMax: number;
-  y: number;
-  thickness: number;
-  oneWay: boolean;
-  material: GroundMaterial;
-  zCenter?: number;
-  depth?: number;
-}
+export type GroundMaterial = 'cobble' | 'wood' | 'marble' | 'stone';
 
 export interface ZoneDef {
   id: string;
@@ -49,11 +37,20 @@ export interface ZoneDef {
   subtitleEn: string;
   xMin: number;
   xMax: number;
-  spawnX: number;
   lighting: LightingMode;
   weather: WeatherMode;
-  cameraHeightOffset: number;
-  cameraDistance: number;
+}
+
+export interface InteriorDef {
+  id: Exclude<LocationId, 'exterior'>;
+  nameZh: string;
+  nameEn: string;
+  subtitleZh: string;
+  subtitleEn: string;
+  acoustic: AcousticEnvironment;
+  xMin: number;
+  xMax: number;
+  floorMaterial: GroundMaterial;
 }
 
 export interface DoorwayDef {
@@ -61,27 +58,30 @@ export interface DoorwayDef {
   fromLocation: LocationId;
   toLocation: LocationId;
   x: number;
-  y: number;
   targetX: number;
-  targetY: number;
   promptZh: string;
   promptEn: string;
   actionLabelZh: string;
   actionLabelEn: string;
+  isHatch?: boolean;
+}
+
+export interface UmbrellaShieldGeometry {
+  active: boolean;
+  centerX: number; // world meters
+  centerY: number; // world meters above groundY (0)
+  radius: number;  // world meters
+  aimAngle: number;
 }
 
 export interface HudSnapshot {
-  hpSeals: number; // 0..3 Silver Pocket-Watch / Lantern Seals (3 hits = death)
+  hpSeals: number;
   maxHpSeals: number;
-  guardState: UmbrellaGuardState;
-  actionState: CharacterActionState;
-  timeStopRemaining: number;
   zoneTitleZh: string;
   zoneTitleEn: string;
   zoneSubtitleZh: string;
-  zoneSubtitleEn: string;
   locationId: LocationId;
   nearbyDoorway: DoorwayDef | null;
   doorwayScreenPos: { x: number; y: number } | null;
-  fadeOpacity: number; // 0..1 smooth black transition when entering/exiting buildings
+  fadeOpacity: number;
 }

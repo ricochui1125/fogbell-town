@@ -198,7 +198,7 @@ export class AudioEngine {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'triangle';
-    const baseFreq = mat === 'wood' ? 135 : mat === 'marble' ? 280 : mat === 'bridge' ? 230 : 195;
+    const baseFreq = mat === 'wood' ? 135 : mat === 'marble' ? 280 : mat === 'cobble' ? 205 : 185;
     osc.frequency.setValueAtTime(baseFreq * (0.92 + Math.random() * 0.16), now);
     osc.frequency.exponentialRampToValueAtTime(55, now + 0.055);
     g.gain.setValueAtTime(0.11 * intensity, now);
@@ -208,7 +208,7 @@ export class AudioEngine {
     osc.start(now);
     osc.stop(now + 0.065);
 
-    if (mat === 'puddle' || mat === 'stone') {
+    if (mat === 'cobble') {
       this.playNoiseBurst(0.085, 2200, 1.4, 0.09 * intensity);
     }
   }
