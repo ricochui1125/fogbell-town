@@ -43,6 +43,7 @@ export type UmbrellaGuardState = 'closed' | 'deploying' | 'active';
 export type CharacterActionState =
   | 'idle'
   | 'walk'
+  | 'jump_anticipation'
   | 'jump'
   | 'fall'
   | 'glide'
@@ -52,7 +53,8 @@ export type CharacterActionState =
   | 'attack3'
   | 'heavy_thrust'
   | 'skiff'
-  | 'timestop_cast';
+  | 'timestop_cast'
+  | 'hurt';
 
 export type GroundMaterial = 'cobble' | 'wood' | 'marble' | 'stone';
 

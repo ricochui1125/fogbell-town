@@ -350,139 +350,200 @@ export class AudioEngine {
   }
 
   /**
-   * REQUIREMENT #6: Realistic Liquid Water Splash & Droplet Dispersion SFX (`SPACE` Water-Shift Dodge)!
+   * REQUIREMENT #4 (SPACE Water-Shift Dodge): Realistic Stepping-in-a-Water-Puddle Splash SFX (`踩水坑水花声`)!
+   * 1. Puddle Surface Slap (0-35ms): tight low-mid water impact (280Hz -> 110Hz rapid pitch drop + crisp transient pop)
+   * 2. Water Spray Burst (15-190ms): bandpass-filtered noise (1400Hz-4200Hz, Q = 1.4) with fast attack & natural liquid decay
+   * 3. Scattered Water Droplets (25-240ms): 21 randomized micro-droplet sine/triangle chirps (2200Hz-5400Hz, 8-16ms each, rapid upward sweep)
    */
   public playWaterShift(): void {
     if (!this.ctx || !this.sfxBusGain || !this.whiteNoiseBuffer || this.settings.muted) return;
     const now = this.ctx.currentTime;
 
-    // 1. Broadband liquid splash surge (bandpass sweeping 600Hz -> 2300Hz -> 900Hz)
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.whiteNoiseBuffer;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 1.6;
-    bp.frequency.setValueAtTime(620, now);
-    bp.frequency.exponentialRampToValueAtTime(2350, now + 0.085);
-    bp.frequency.exponentialRampToValueAtTime(860, now + 0.3);
+    // 1. Puddle Surface Slap (0-35ms): 280Hz -> 110Hz rapid low-mid water impact + crisp transient pop
+    const slapOsc = this.ctx.createOscillator();
+    const slapGain = this.ctx.createGain();
+    slapOsc.type = 'sine';
+    slapOsc.frequency.setValueAtTime(280, now);
+    slapOsc.frequency.exponentialRampToValueAtTime(110, now + 0.035);
+    slapGain.gain.setValueAtTime(0.001, now);
+    slapGain.gain.linearRampToValueAtTime(0.46, now + 0.004);
+    slapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+    slapOsc.connect(slapGain);
+    slapGain.connect(this.sfxBusGain);
+    slapOsc.start(now);
+    slapOsc.stop(now + 0.042);
 
-    const sg = this.ctx.createGain();
-    sg.gain.setValueAtTime(0.001, now);
-    sg.gain.linearRampToValueAtTime(0.38, now + 0.025);
-    sg.gain.exponentialRampToValueAtTime(0.16, now + 0.14);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    // Crisp transient water-surface slap pop (0-24ms)
+    const popSrc = this.ctx.createBufferSource();
+    popSrc.buffer = this.whiteNoiseBuffer;
+    const popBp = this.ctx.createBiquadFilter();
+    popBp.type = 'bandpass';
+    popBp.frequency.setValueAtTime(680, now);
+    popBp.frequency.exponentialRampToValueAtTime(1350, now + 0.02);
+    popBp.Q.value = 1.8;
+    const popG = this.ctx.createGain();
+    popG.gain.setValueAtTime(0.42, now);
+    popG.gain.exponentialRampToValueAtTime(0.001, now + 0.026);
+    popSrc.connect(popBp);
+    popBp.connect(popG);
+    popG.connect(this.sfxBusGain);
+    popSrc.start(now, Math.random() * 1.1, 0.03);
 
-    src.connect(bp);
-    bp.connect(sg);
-    sg.connect(this.sfxBusGain);
-    src.start(now, Math.random() * 1.0, 0.34);
+    // 2. Water Spray Burst (15-190ms): bandpass-filtered noise (1400Hz-4200Hz, Q = 1.4), fast attack & liquid decay
+    const sprayStart = now + 0.015;
+    const sprayDur = 0.175;
+    const spraySrc = this.ctx.createBufferSource();
+    spraySrc.buffer = this.whiteNoiseBuffer;
+    const sprayBp = this.ctx.createBiquadFilter();
+    sprayBp.type = 'bandpass';
+    sprayBp.Q.value = 1.4;
+    sprayBp.frequency.setValueAtTime(1400, sprayStart);
+    sprayBp.frequency.exponentialRampToValueAtTime(4200, sprayStart + 0.045);
+    sprayBp.frequency.exponentialRampToValueAtTime(1850, sprayStart + sprayDur);
 
-    // 2. Staggered resonant liquid bubble & water droplet pitch-up sweeps!
-    const droplets: [number, number, number, number][] = [
-      [0.015, 420, 1180, 0.13],
-      [0.055, 680, 1620, 0.11],
-      [0.095, 540, 1400, 0.10],
-      [0.145, 820, 1950, 0.085],
-      [0.195, 610, 1520, 0.07],
-    ];
-    for (const [delay, f0, f1, amp] of droplets) {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(f0 * (0.94 + Math.random() * 0.12), now + delay);
-      osc.frequency.exponentialRampToValueAtTime(f1 * (0.94 + Math.random() * 0.12), now + delay + 0.068);
-      g.gain.setValueAtTime(0.001, now + delay);
-      g.gain.linearRampToValueAtTime(amp, now + delay + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0008, now + delay + 0.085);
-      osc.connect(g);
-      g.connect(this.sfxBusGain);
-      osc.start(now + delay);
-      osc.stop(now + delay + 0.095);
+    const sprayG = this.ctx.createGain();
+    sprayG.gain.setValueAtTime(0.001, sprayStart);
+    sprayG.gain.linearRampToValueAtTime(0.42, sprayStart + 0.014);
+    sprayG.gain.exponentialRampToValueAtTime(0.14, sprayStart + 0.085);
+    sprayG.gain.exponentialRampToValueAtTime(0.001, sprayStart + sprayDur);
+
+    spraySrc.connect(sprayBp);
+    sprayBp.connect(sprayG);
+    sprayG.connect(this.sfxBusGain);
+    spraySrc.start(sprayStart, Math.random() * 1.1, sprayDur + 0.015);
+
+    // 3. Scattered Water Droplets (25-240ms): 21 randomized micro-droplet sine/triangle chirps (2200Hz-5400Hz, 8-16ms each)
+    const dropCount = 21;
+    for (let i = 0; i < dropCount; i++) {
+      const tNorm = i / (dropCount - 1);
+      // Natural cluster early, tapering gently out to 240ms
+      const delay = 0.025 + Math.pow(tNorm, 1.15) * 0.205 + (Math.random() - 0.5) * 0.014;
+      const startT = now + Math.max(0.022, delay);
+      const dur = 0.008 + Math.random() * 0.008; // 8-16ms crisp micro-droplet!
+      const f0 = 2200 + Math.random() * 2400; // 2200Hz - 4600Hz start
+      const f1 = Math.min(5400, f0 * (1.24 + Math.random() * 0.28)); // rapid upward liquid pitch chirp!
+      const amp = (0.045 + Math.random() * 0.05) * (1 - tNorm * 0.48);
+
+      const dOsc = this.ctx.createOscillator();
+      const dG = this.ctx.createGain();
+      dOsc.type = i % 3 === 0 ? 'triangle' : 'sine';
+      dOsc.frequency.setValueAtTime(f0, startT);
+      dOsc.frequency.exponentialRampToValueAtTime(f1, startT + dur);
+      dG.gain.setValueAtTime(0.001, startT);
+      dG.gain.linearRampToValueAtTime(amp, startT + 0.002);
+      dG.gain.exponentialRampToValueAtTime(0.0006, startT + dur + 0.003);
+
+      dOsc.connect(dG);
+      dG.connect(this.sfxBusGain);
+      dOsc.start(startT);
+      dOsc.stop(startT + dur + 0.005);
     }
   }
 
   public playSkiffLaunch(): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     this.playUmbrellaOpen();
-    this.playNoiseBurst(0.34, 1750, 1.4, 0.2);
+    this.playNoiseBurst(0.32, 1650, 1.4, 0.2);
+  }
+
+  public playGuardBlock(): void {
+    if (!this.ctx || !this.sfxBusGain || !this.pinkNoiseBuffer || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(72, now + 0.09);
+    g.gain.setValueAtTime(0.38, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(this.sfxBusGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
+    this.playNoiseBurst(0.09, 1850, 1.6, 0.24);
+  }
+
+  public playHurt(): void {
+    if (!this.ctx || !this.sfxBusGain || !this.whiteNoiseBuffer || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    // Heavy body stagger thud
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(44, now + 0.16);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 320;
+    g.gain.setValueAtTime(0.45, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxBusGain);
+    osc.start(now);
+    osc.stop(now + 0.2);
+
+    // Subtle crisp glass pocket-watch seal shatter crack
+    this.playNoiseBurst(0.11, 3400, 2.6, 0.22);
   }
 
   /**
-   * REQUIREMENT #6: Authoritative Metallic Umbrella-Tip Ferrule Strike on Stone/Wood Floor + Clockwork Resonance (`E`)!
+   * REQUIREMENT #4 (E Time-Stop Stomp): ONE SINGLE, SOLID, HEAVY LOW-PITCHED KNOCK (`一声沉稳的沉敲击音`)!
+   * - ZERO chimes, ZERO bells, ZERO metallic rings, ZERO multi-tap echoes!
+   * - Tight low-frequency impact (115Hz -> 42Hz rapid pitch drop over 130ms)
+   * - Layered with a short, muted stone/wood contact transient (220Hz low-pass filtered burst over 35ms)
    */
   public playTimeStopTap(): void {
     if (!this.ctx || !this.sfxBusGain || !this.pinkNoiseBuffer || this.settings.muted) return;
     const now = this.ctx.currentTime;
 
-    // 1. Sharp high-frequency metallic umbrella ferrule click/ring striking stone/wood floor!
-    const metalFreqs: [number, number, number][] = [
-      [3180, 0.32, 0.14],
-      [4820, 0.22, 0.095],
-      [2120, 0.28, 0.18],
-    ];
-    for (const [f, amp, decay] of metalFreqs) {
-      const m = this.ctx.createOscillator();
-      const mg = this.ctx.createGain();
-      m.type = 'triangle';
-      m.frequency.setValueAtTime(f, now);
-      m.frequency.exponentialRampToValueAtTime(f * 0.92, now + decay);
-      mg.gain.setValueAtTime(amp, now);
-      mg.gain.exponentialRampToValueAtTime(0.0008, now + decay);
-      m.connect(mg);
-      mg.connect(this.sfxBusGain);
-      m.start(now);
-      m.stop(now + decay + 0.02);
-    }
-    this.playNoiseBurst(0.055, 2900, 2.8, 0.48);
-
-    // 2. Deep authoritative stone/wood floor THUD!
-    const sub = this.ctx.createOscillator();
-    const subG = this.ctx.createGain();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(148, now);
-    sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
-    subG.gain.setValueAtTime(0.88, now);
-    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
-    sub.connect(subG);
-    subG.connect(this.sfxBusGain);
-    sub.start(now);
-    sub.stop(now + 0.55);
-
+    // 1. Single solid heavy low-frequency knock (115Hz -> 42Hz over 130ms)
     const knock = this.ctx.createOscillator();
     const knockG = this.ctx.createGain();
-    knock.type = 'triangle';
-    knock.frequency.setValueAtTime(255, now);
-    knock.frequency.exponentialRampToValueAtTime(66, now + 0.14);
-    knockG.gain.setValueAtTime(0.64, now);
-    knockG.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    knock.type = 'sine';
+    knock.frequency.setValueAtTime(115, now);
+    knock.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+    knockG.gain.setValueAtTime(0.001, now);
+    knockG.gain.linearRampToValueAtTime(0.92, now + 0.004);
+    knockG.gain.exponentialRampToValueAtTime(0.28, now + 0.08);
+    knockG.gain.exponentialRampToValueAtTime(0.001, now + 0.155);
     knock.connect(knockG);
     knockG.connect(this.sfxBusGain);
     knock.start(now);
-    knock.stop(now + 0.2);
+    knock.stop(now + 0.165);
 
-    this.playNoiseBurst(0.15, 340, 1.4, 0.62);
+    // Subtle solid wood/stone core harmonic body (115Hz -> 42Hz low-passed triangle, strictly no chime!)
+    const body = this.ctx.createOscillator();
+    const bodyLp = this.ctx.createBiquadFilter();
+    bodyLp.type = 'lowpass';
+    bodyLp.frequency.value = 210;
+    const bodyG = this.ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(115, now);
+    body.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+    bodyG.gain.setValueAtTime(0.001, now);
+    bodyG.gain.linearRampToValueAtTime(0.42, now + 0.003);
+    bodyG.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    body.connect(bodyLp);
+    bodyLp.connect(bodyG);
+    bodyG.connect(this.sfxBusGain);
+    body.start(now);
+    body.stop(now + 0.14);
 
-    // 3. Subtle deep Victorian clockwork resonance chime
-    const bellFreqs: [number, number, number][] = [
-      [110, 0.38, 1.45],
-      [220, 0.30, 1.3],
-      [440, 0.22, 1.15],
-      [659.25, 0.15, 1.0],
-      [880, 0.12, 0.9],
-    ];
-    for (const [f, amp, decay] of bellFreqs) {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = f <= 220 ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(f, now + 0.014);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(amp, now + 0.024);
-      g.gain.exponentialRampToValueAtTime(0.0008, now + decay);
-      osc.connect(g);
-      g.connect(this.sfxBusGain);
-      osc.start(now);
-      osc.stop(now + decay + 0.04);
-    }
+    // 2. Short, muted stone/wood contact transient (220Hz low-pass filtered burst over 35ms)
+    const trSrc = this.ctx.createBufferSource();
+    trSrc.buffer = this.pinkNoiseBuffer;
+    const trLp = this.ctx.createBiquadFilter();
+    trLp.type = 'lowpass';
+    trLp.frequency.value = 220;
+    trLp.Q.value = 0.8;
+    const trG = this.ctx.createGain();
+    trG.gain.setValueAtTime(0.85, now);
+    trG.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    trSrc.connect(trLp);
+    trLp.connect(trG);
+    trG.connect(this.sfxBusGain);
+    trSrc.start(now, Math.random() * 1.0, 0.042);
   }
 
   public playTimeStopResume(hasDetonations: boolean): void {

@@ -21,7 +21,7 @@ import { ArtAssetEntry, ArtBank, createArtBank } from '../world/ArtAssets';
 import { SettingsStore } from '../config/SettingsStore';
 import { WeatherAndWaterSystem } from './WeatherAndWater';
 import { AudioEngine } from '../audio/AudioEngine';
-import { GlennRig } from './GlennRig';
+import { GlennRig, RimLightInfo } from './GlennRig';
 import { GlennController } from './GlennController';
 import { GameHUD } from '../ui/HUD';
 
@@ -603,7 +603,12 @@ export class Game25D {
       this.ctx.save();
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       this.ctx.translate(shakeX, shakeY);
-      this.glennRig.draw(this.ctx, this.controller.toRenderParams(this.realElapsed), this.toScreen, this.ppu);
+      this.glennRig.draw(
+        this.ctx,
+        this.controller.toRenderParams(this.realElapsed, this.computeGlennRimLight()),
+        this.toScreen,
+        this.ppu
+      );
       this.vfx.drawCombatVFX(this.ctx, this.toScreen, this.ppu, this.realElapsed);
       this.ctx.restore();
 
@@ -710,7 +715,12 @@ export class Game25D {
     this.vfx.drawMapleLeaves(ctx, this.art.mapleLeaf, false, this.toScreen, W, weather);
 
     if (drawGlennInline) {
-      this.glennRig.draw(ctx, this.controller.toRenderParams(this.realElapsed), this.toScreen, ppu);
+      this.glennRig.draw(
+        ctx,
+        this.controller.toRenderParams(this.realElapsed, this.computeGlennRimLight()),
+        this.toScreen,
+        ppu
+      );
       this.vfx.drawCombatVFX(ctx, this.toScreen, ppu, this.realElapsed);
     }
 
@@ -1095,9 +1105,90 @@ export class Game25D {
 
     this.vfx.drawRipples(ctx, this.toScreen, ppu);
     if (drawGlennInline) {
-      this.glennRig.draw(ctx, this.controller.toRenderParams(this.realElapsed), this.toScreen, ppu);
+      this.glennRig.draw(
+        ctx,
+        this.controller.toRenderParams(this.realElapsed, this.computeGlennRimLight()),
+        this.toScreen,
+        ppu
+      );
       this.vfx.drawCombatVFX(ctx, this.toScreen, ppu, this.realElapsed);
     }
+  }
+
+  /**
+   * Real-time 2.5D environmental rim lighting for Glenn Winston:
+   * Computes signed light direction, intensity & RGB tint from the nearest warm amber streetlamps,
+   * glowing yellow Cathedral stained-glass windows/sconces, or interior chandeliers & flasks.
+   */
+  private computeGlennRimLight(): RimLightInfo {
+    const gx = this.controller.x;
+    const loc = this.controller.location;
+
+    let bestWeight = 0.24;
+    let accumDir = 0;
+    let accumW = 0;
+    let r = 180;
+    let g = 204;
+    let b = 236;
+
+    const addLight = (lx: number, radius: number, strength: number, col: [number, number, number]) => {
+      const dx = lx - gx;
+      const dist = Math.abs(dx);
+      if (dist > radius) return;
+      const falloff = Math.pow(1 - dist / radius, 1.5) * strength;
+      if (falloff <= 0.01) return;
+      const signed = clamp(dx / Math.max(1.2, radius * 0.35), -1, 1);
+      accumDir += signed * falloff;
+      accumW += falloff;
+      if (falloff > bestWeight) {
+        bestWeight = falloff;
+        r = col[0];
+        g = col[1];
+        b = col[2];
+      }
+    };
+
+    const amber: [number, number, number] = [255, 202, 112];
+    const goldGlass: [number, number, number] = [255, 214, 126];
+    const emerald: [number, number, number] = [108, 244, 204];
+
+    if (loc === 'exterior') {
+      // Streetlamps
+      for (const l of EXTERIOR_LAMPS) {
+        if (l.layer !== 'street') continue;
+        addLight(l.x, 9.5, 0.92, l.kind === 'emerald' ? emerald : amber);
+      }
+      // Warm amber-gold Sanctum Cathedral sconces & lancet stained-glass windows!
+      addLight(196 - 3.88, 9.0, 0.95, amber);
+      addLight(196 + 3.88, 9.0, 0.95, amber);
+      addLight(196 - 7.05, 11.5, 1.0, goldGlass);
+      addLight(196 + 7.05, 11.5, 1.0, goldGlass);
+      // Gazebo & Bell Tower warm glow
+      addLight(136, 9.5, 0.85, amber);
+      addLight(314, 9.5, 0.85, amber);
+    } else {
+      const m = this.getInteriorMetrics(loc);
+      const normToWorld = (nx: number) => (nx - 0.5) * m.worldSpan;
+      if (loc === 'cathedral_nave' || loc === 'bell_tower_interior') {
+        addLight(normToWorld(0.498), 11.0, 1.0, goldGlass);
+        addLight(normToWorld(0.752), 11.0, 1.0, goldGlass);
+        addLight(normToWorld(0.205), 8.5, 0.78, amber);
+      } else if (loc === 'tenement_interior') {
+        addLight(normToWorld(0.652), 10.5, 1.0, [255, 178, 92]);
+      } else {
+        addLight(normToWorld(0.21), 9.0, 0.9, emerald);
+        addLight(normToWorld(0.605), 9.0, 0.92, emerald);
+        addLight(normToWorld(0.7), 8.0, 0.8, [255, 130, 140]);
+      }
+    }
+
+    const dirX = accumW > 0.04 ? clamp(accumDir / accumW, -1, 1) : -this.controller.facing * 0.65;
+    const intensity = clamp(0.26 + Math.min(0.74, accumW * 0.58), 0.26, 1.0);
+    return {
+      dirX: Math.abs(dirX) < 0.18 ? (dirX >= 0 ? 0.25 : -0.25) : dirX,
+      intensity,
+      color: [r, g, b],
+    };
   }
 
   private drawClippedOutsideWindowRain(

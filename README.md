@@ -21,25 +21,26 @@ Approach enterable doors or the Reverse Aqueduct hatch to reveal a centered `[F]
 - **Windowless Underground** *(Subterranean Alchemical Lab)*: Zero rain visuals and **0% rain audio**, replaced by cavernous room tone and echoing ceiling water drips.
 - **Physical Umbrella Rain Deflection:** Holding the umbrella open (`Right Click`) naturally deflects falling diagonal rain off the black curved canopy into fine clear droplets, leaving a dry shelter zone beneath Glenn.
 
-### 3. Minimalist HUD & Hunter's Settings Menu (`ESC`)
+### 3. Minimalist HUD & High-Resolution 5-Tab Hunter's Settings Menu (`ESC`)
 - **In-Game HUD:** Top-left panel only — displaying **Glenn Winston (`格伦·温斯顿`)** and **3 Silver Pocket-Watch HP Seals** (3 hits = death; **no stamina bar**, no bottom skill/control bar, no manual weather toggles).
-- **Hunter's Settings Overlay (`ESC`):** Framed in the crimson-and-black Victorian `"HUNTER'S SETTINGS · 猎魔人设置"` interface with bilingual controls for Language (`简体中文` / `繁體中文` / `English`), Master/Rain/SFX volume & SFX preview buttons, Fullscreen toggle, and custom Keybinds (`R` restores defaults, `F` applies).
+- **5-Tab Hunter's Settings Overlay (`ESC`):** Framed in the high-resolution crimson-and-black Victorian `"HUNTER'S SETTINGS · 猎魔人设置"` UI artwork with 5 clean tabs (`GENERAL · 基础设置`, `GRAPHICS · 画面表现`, `AUDIO · 声音音效`, `CONTROLS · 按键操作`, `GAMEPLAY · 游戏选项`), bilingual sliders/toggles, SFX preview buttons, and custom keybinds (`R` restores defaults, `F` applies).
 
-### 4. Glenn Winston — Redesigned Veteran Demon Hunter Moveset
+### 4. Glenn Winston — 12-Layer Volumetric 2.5D Rig & AAA Moveset
+Built with **12 depth-sorted painterly-shaded layers**, brim/lapel ambient occlusion, real-time **dynamic warm amber rim lighting** reacting to nearby streetlamps and glowing yellow Cathedral windows, grounded dual contact shadows, dedicated 3/4 turn-around pivots, and motion afterimages:
 
 | Input | Action |
 | :--- | :--- |
-| **`A` / `D`** | Dignified aristocratic stride with flowing crimson-lined split coattails & steady, zero-jiggle closed umbrella |
-| **`W`** | Jump; opening or holding the umbrella (`RMB`) mid-air slows descent into a graceful glide |
-| **`SPACE`** | **Water-Shift Dodge (`穿水闪避`)** — Dissolves into clear rainwater droplets & silver mist streaks (full i-frames) with liquid splash/droplet Web Audio SFX |
-| **`Left Click`** | **3-Hit Diagonal Umbrella Sweep Combo (`斜着横扫`)** — Full-body weight shifts: (1) diagonal upward lunge, (2) reverse diagonal downward cross-sweep, (3) spinning wide diagonal-horizontal finisher, paired with ~105ms whip/racket bandpass-sweep SFX (`350Hz → 2600Hz → 850Hz`) |
-| **`Hold Right Click`** | **Open Umbrella Guard (`举伞防御`)** — `0.22s` vulnerable canopy unfurl → braced Active Guard with 360° ground-clamped mouse aiming & natural rain deflection |
-| **`Hold RMB + LMB`** | **Snap-Shut Heavy Thrust** — Crisp mechanical snap-shut into a lunging high-stagger fencing thrust |
-| **`S`** | **Inverted Open-Umbrella Pogo-Skiff Glide (30s CD)** — Invincible; rides the upside-down **fully open** umbrella in a smooth, readable pogo-stick posture forward (~52% screen width) and smoothly glides back to the starting position |
-| **`E`** | **Deliberate Umbrella-Tip Time Stop (60s CD)** — Readable `0.50s` umbrella-tip ground stomp with metallic ferrule strike + deep floor thud SFX; turns the world grayscale for 3s while keeping Glenn in full color and freezing all raindrops at their exact world-space coordinates |
-| **`Q`** | **50% Full-Color Aqueous Phantom (120s CD)** — Renders Glenn at 50% opacity preserving 100% original full colors for 6s; incoming strikes pass harmlessly through with subtle clear water ripples |
+| **`A` / `D`** | Aristocratic stride with heel-to-toe boot roll, hip/shoulder counter-rotation, dedicated 3/4 turn-around pivot, flowing split coat-tails & steady zero-jiggle umbrella |
+| **`W`** | Athletic jump anticipation crouch → ascent/apex/descent coat billow → weighted knee-bend landing cushion (hold `RMB` mid-air for slow-fall umbrella glide) |
+| **`SPACE`** | **Water-Shift Dodge (`穿水闪避`)** — Dissolves into clear rainwater droplets & silver mist streaks (full i-frames) with 3-layer realistic puddle-step splash SFX (surface slap + spray burst + 21 micro-droplet chirps) |
+| **`Left Click`** | **3-Hit Diagonal Umbrella Sweep Combo (`斜着横扫`)** — Full-body weight transfers, motion afterimages & kinetic hit-stop (~45ms): (1) diagonal upward lunge, (2) reverse diagonal downward cross-sweep, (3) 360° spinning finisher, paired with ~105ms whip bandpass-sweep SFX (`350Hz → 2600Hz → 850Hz`) |
+| **`Hold Right Click`** | **Open Umbrella Guard (`举伞防御`)** — `0.22s` vulnerable canopy unfurl → braced Active Guard with impact recoil, 360° ground-clamped aiming & natural rain deflection |
+| **`Hold RMB + LMB`** | **Snap-Shut Heavy Thrust** — Crisp mechanical snap-shut into a deep classical Victorian fencing lunge with afterimages |
+| **`S`** | **Extended Controllable Umbrella Pogo-Skiff Ride (`4.8s` duration, `30s` CD)** — Invincible; rides the upside-down **fully open** black umbrella vertically in pogo-stick posture while freely steering Left (`A`) and Right (`D`) with dynamic facing & lean (zero yellow lines) |
+| **`E`** | **Deliberate Umbrella-Tip Time Stop (`60s` CD)** — Readable `0.50s` umbrella-tip ground stomp with one single solid heavy low-pitched knock (`115Hz → 42Hz` + `220Hz` contact transient, zero chimes); turns the world grayscale for 3s while keeping Glenn in full color and freezing all raindrops in world space |
+| **`Q`** | **50% Full-Color Aqueous Phantom (`120s` CD)** — Renders Glenn at 50% opacity preserving 100% original volumetric colors for 6s; strikes pass harmlessly through with subtle water ripples |
 | **`F`** | Enter / Exit nearby buildings and the underground alchemical lab hatch |
-| **`ESC`** | Open / Close Hunter's Settings (`猎魔人设置`) |
+| **`ESC`** | Open / Close 5-Tab Hunter's Settings (`猎魔人设置`) |
 
 ---
 

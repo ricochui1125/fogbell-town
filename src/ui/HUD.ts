@@ -10,14 +10,15 @@ export interface HudCallbacks {
   onTestSound: (kind: 'whip' | 'splash' | 'stomp') => void;
 }
 
-type HunterTab =
-  | 'general'
-  | 'visual'
-  | 'audio'
-  | 'controls'
-  | 'gameplay'
-  | 'chronicles'
-  | 'credits';
+type HunterTab = 'general' | 'graphics' | 'audio' | 'controls' | 'gameplay';
+
+const TAB_DEFS: { id: HunterTab; en: string; zh: string }[] = [
+  { id: 'general', en: 'GENERAL', zh: '基础设置' },
+  { id: 'graphics', en: 'GRAPHICS', zh: '画面表现' },
+  { id: 'audio', en: 'AUDIO', zh: '声音音效' },
+  { id: 'controls', en: 'CONTROLS', zh: '按键操作' },
+  { id: 'gameplay', en: 'GAMEPLAY', zh: '游戏选项' },
+];
 
 const KEYBIND_ORDER: KeybindAction[] = [
   'moveLeft',
@@ -31,12 +32,13 @@ const KEYBIND_ORDER: KeybindAction[] = [
 ];
 
 /**
- * REQUIREMENT #5: Minimalist In-Game HUD + Attached "HUNTER'S SETTINGS · 猎魔人设置" Menu (`ESC`):
+ * Minimalist Top-Left HUD + High-Resolution 5-Tab "HUNTER'S SETTINGS · 猎魔人设置" Overlay (`ESC`):
  * - In-Game HUD: Clean Top-Left panel ONLY displaying `格伦·温斯顿` + 3 Silver Pocket-Watch HP icons
  *   (NO stamina bar, NO bottom skill/control bar, NO manual weather toggles!)
- * - Settings Overlay (`ESC`): Renders directly over the attached deep crimson-and-black
- *   `hunter_settings_frame.webp` artwork with pixel-aligned clickable sidebar tabs, bottom actions,
- *   and clean bilingual interactive controls inside the dark central panel!
+ * - Settings Overlay (`ESC`): Renders over the razor-sharp 1344x756 crimson-and-black 5-tab Gothic
+ *   UI frame (`./assets/hunter_settings_frame.webp`) with exact pixel-aligned bilingual tabs
+ *   (`GENERAL · 基础设置`, `GRAPHICS · 画面表现`, `AUDIO · 声音音效`, `CONTROLS · 按键操作`, `GAMEPLAY · 游戏选项`),
+ *   clean interactive sliders/toggles/keybinds inside the charcoal-black central panel, and footer actions!
  */
 export class GameHUD {
   private readonly root: HTMLElement;
@@ -56,7 +58,7 @@ export class GameHUD {
   // Hunter's Settings Overlay refs
   private readonly modalOverlayEl: HTMLElement;
   private readonly contentPaneEl: HTMLElement;
-  private readonly sidebarHitBtns = new Map<HunterTab, HTMLButtonElement>();
+  private readonly sidebarTabBtns = new Map<HunterTab, HTMLButtonElement>();
 
   private activeTab: HunterTab = 'general';
   public listeningKeybind: KeybindAction | null = null;
@@ -85,16 +87,6 @@ export class GameHUD {
       </svg>
     `;
 
-    const tabOrder: HunterTab[] = [
-      'general',
-      'visual',
-      'audio',
-      'controls',
-      'gameplay',
-      'chronicles',
-      'credits',
-    ];
-
     this.root.innerHTML = `
       <svg width="0" height="0" style="position:absolute">
         <defs>
@@ -106,7 +98,7 @@ export class GameHUD {
         </defs>
       </svg>
 
-      <!-- Clean Top-Left Panel ONLY: Glenn Winston + 3 Silver Pocket-Watch HP Icons (NO stamina / NO bottom bar!) -->
+      <!-- Minimalist Top-Left Panel ONLY: Glenn Winston + 3 Silver Pocket-Watch HP Icons -->
       <section class="glenn-vitals">
         <div class="glenn-title" id="glenn-title">格伦·温斯顿</div>
         <div class="seal-row">
@@ -130,26 +122,39 @@ export class GameHUD {
         <span class="door-sub" id="door-name"></span>
       </div>
 
-      <!-- ESC Hunter's Settings Overlay Using Attached Crimson-and-Black UI Frame Artwork -->
+      <!-- High-Resolution 5-Tab Crimson-and-Black HUNTER'S SETTINGS · 猎魔人设置 Overlay (ESC) -->
       <div class="settings-overlay" id="settings-overlay">
         <div class="hunter-settings-board" style="background-image: url('./assets/hunter_settings_frame.webp');" role="dialog" aria-modal="true" aria-label="Hunter's Settings">
-          <!-- Invisible pixel-aligned clickable overlays matching the 7 painted sidebar tabs -->
-          <div class="hunter-sidebar-hits">
-            ${tabOrder
-              .map(
-                (tb, idx) =>
-                  `<button type="button" class="hunter-tab-hit ${idx === 0 ? 'active' : ''}" id="htab-${tb}" data-htab="${tb}" aria-label="${tb}"></button>`
-              )
-              .join('')}
+          <!-- 5 Clean Bilingual Tabs Seated Precisely Inside the 5 Gothic Iron Sidebar Slots -->
+          <div class="hunter-sidebar-5">
+            ${TAB_DEFS.map(
+              (tb, idx) => `
+                <button type="button" class="hunter-tab-5 ${idx === 0 ? 'active' : ''}" id="htab-${tb.id}" data-htab="${tb.id}">
+                  <span class="ht5-en"><span class="ht5-gem">✦</span> ${tb.en}</span>
+                  <span class="ht5-zh">${tb.zh}</span>
+                </button>
+              `
+            ).join('')}
           </div>
 
-          <!-- Clean Interactive Bilingual Controls Inside the Dark Central Iron-Framed Panel -->
+          <!-- Clean Interactive Bilingual Controls Inside the Charcoal-Black Central Panel -->
           <div class="hunter-central-panel" id="hunter-central-panel"></div>
 
-          <!-- Pixel-aligned interactive hitzones matching the painted bottom footer buttons -->
-          <button type="button" class="hunter-foot-hit hit-return" id="hfoot-return" aria-label="Return to Town"></button>
-          <button type="button" class="hunter-foot-hit hit-restore" id="hfoot-restore" aria-label="Restore Defaults"></button>
-          <button type="button" class="hunter-foot-hit hit-apply" id="hfoot-apply" aria-label="Apply Configuration"></button>
+          <!-- Crisp Interactive Bottom Iron Footer Bar -->
+          <div class="hunter-footer-bar">
+            <button type="button" class="hf-btn" id="hfoot-return">
+              <kbd>ESC</kbd><span>RETURN TO TOWN / 返回</span>
+            </button>
+            <div class="hf-brand">✦ HUNTER'S SETTINGS · 猎魔人设置 ✦</div>
+            <div class="hf-right">
+              <button type="button" class="hf-btn" id="hfoot-restore">
+                <kbd>R</kbd><span>DEFAULTS / 默认</span>
+              </button>
+              <button type="button" class="hf-btn hf-btn-primary" id="hfoot-apply">
+                <kbd>F</kbd><span>APPLY / 应用</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -173,12 +178,12 @@ export class GameHUD {
     this.modalOverlayEl = this.root.querySelector('#settings-overlay')!;
     this.contentPaneEl = this.root.querySelector('#hunter-central-panel')!;
 
-    for (const tb of tabOrder) {
-      const btn = this.root.querySelector(`#htab-${tb}`) as HTMLButtonElement;
-      this.sidebarHitBtns.set(tb, btn);
+    for (const tb of TAB_DEFS) {
+      const btn = this.root.querySelector(`#htab-${tb.id}`) as HTMLButtonElement;
+      this.sidebarTabBtns.set(tb.id, btn);
       btn.addEventListener('click', () => {
         this.listeningKeybind = null;
-        this.activeTab = tb;
+        this.activeTab = tb.id;
         this.syncSidebarTabs();
         this.renderSettingsPane();
       });
@@ -280,7 +285,7 @@ export class GameHUD {
   }
 
   private syncSidebarTabs(): void {
-    for (const [tb, btn] of this.sidebarHitBtns.entries()) {
+    for (const [tb, btn] of this.sidebarTabBtns.entries()) {
       btn.classList.toggle('active', tb === this.activeTab);
     }
   }
@@ -295,7 +300,7 @@ export class GameHUD {
 
     if (this.activeTab === 'general') {
       this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ GENERAL DISPOSITION · 基础设置 ✦</h3>
+        <h3 class="hp-heading">✦ GENERAL · 基础设置 ✦</h3>
         <div class="hp-section">
           <div class="hp-row">
             <span class="hp-label">Language · 显示语言</span>
@@ -324,13 +329,13 @@ export class GameHUD {
         </div>
         <div class="hp-divider"></div>
         <div class="hp-quick-guide">
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.moveLeft)} / ${formatKeyCode(kb.moveRight)}</b><span>Walk · 移动</span></div>
+          <div class="hp-guide-item"><b>${formatKeyCode(kb.moveLeft)} / ${formatKeyCode(kb.moveRight)}</b><span>Walk & Steer · 移动转向</span></div>
           <div class="hp-guide-item"><b>${formatKeyCode(kb.jump)}</b><span>Jump / Glide · 跳跃缓降</span></div>
           <div class="hp-guide-item"><b>${formatKeyCode(kb.dodge)}</b><span>Water-Shift · 穿水闪避</span></div>
-          <div class="hp-guide-item"><b>LMB / RMB</b><span>3-Hit Sweep / Guard · 三连斩与举伞</span></div>
+          <div class="hp-guide-item"><b>LMB / RMB</b><span>Sweep / Guard · 斩击举伞</span></div>
           <div class="hp-guide-item"><b>${formatKeyCode(kb.skiff)}</b><span>Pogo Skiff · 乘伞突进 (30s)</span></div>
           <div class="hp-guide-item"><b>${formatKeyCode(kb.timeStop)}</b><span>Time Stop · 敲伞时停 (60s)</span></div>
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.phantom)}</b><span>50% Phantom · 化水虚影 (120s)</span></div>
+          <div class="hp-guide-item"><b>${formatKeyCode(kb.phantom)}</b><span>50% Phantom · 化水虚影</span></div>
           <div class="hp-guide-item"><b>${formatKeyCode(kb.interact)}</b><span>Enter / Exit · 进入建筑</span></div>
         </div>
       `;
@@ -344,15 +349,19 @@ export class GameHUD {
       this.bindSlider('#gen-master', '#gen-master-val', 'master');
       this.bindSlider('#gen-sfx', '#gen-sfx-val', 'sfx');
       this.bindFullscreen('#gen-fullscreen');
-    } else if (this.activeTab === 'visual') {
+    } else if (this.activeTab === 'graphics') {
       this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ VISUAL DECORUM · 画面表现 ✦</h3>
+        <h3 class="hp-heading">✦ GRAPHICS · 画面表现 ✦</h3>
         <div class="hp-section">
           <div class="hp-row">
             <span class="hp-label">Screen Mode · 屏幕模式</span>
             <button type="button" class="hp-action-btn" id="vis-fullscreen">
               ${isFs ? 'Switch to Windowed · 切换窗口' : 'Enter Fullscreen · 进入全屏'}
             </button>
+          </div>
+          <div class="hp-row">
+            <span class="hp-label">Character Shading · 角色体积光影</span>
+            <span class="hp-badge">12-Layer 2.5D Volumetric Rim Light · 立体光影</span>
           </div>
           <div class="hp-row">
             <span class="hp-label">Resolution Scaling · 分辨率渲染</span>
@@ -367,7 +376,7 @@ export class GameHUD {
       this.bindFullscreen('#vis-fullscreen');
     } else if (this.activeTab === 'audio') {
       this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ AUDIO & ACOUSTICS · 声音音效 ✦</h3>
+        <h3 class="hp-heading">✦ AUDIO · 声音音效 ✦</h3>
         <div class="hp-section">
           <div class="hp-row">
             <span class="hp-label">Master Volume · 主音量</span>
@@ -385,14 +394,19 @@ export class GameHUD {
             <span class="hp-val" id="aud-sfx-val">${pct(snd.sfx)}</span>
           </div>
           <div class="hp-row">
+            <span class="hp-label">Mute All Audio · 全部静音</span>
             <label class="hp-check">
               <input id="aud-mute" type="checkbox" ${snd.muted ? 'checked' : ''} />
-              <span>Mute All Audio · 全部静音</span>
+              <span>${snd.muted ? 'Muted · 已静音' : 'Active · 开启'}</span>
             </label>
+          </div>
+          <div class="hp-divider"></div>
+          <div class="hp-row">
+            <span class="hp-label">Preview SFX · 音效试听</span>
             <div class="hp-btn-row">
               <button type="button" class="hp-action-btn" id="btn-test-whip">Whip · 挥伞</button>
-              <button type="button" class="hp-action-btn" id="btn-test-splash">Splash · 穿水</button>
-              <button type="button" class="hp-action-btn" id="btn-test-stomp">Stomp · 敲伞</button>
+              <button type="button" class="hp-action-btn" id="btn-test-splash">Puddle · 踩水</button>
+              <button type="button" class="hp-action-btn" id="btn-test-stomp">Knock · 沉敲</button>
             </div>
           </div>
         </div>
@@ -401,23 +415,26 @@ export class GameHUD {
       this.bindSlider('#aud-rain', '#aud-rain-val', 'rain');
       this.bindSlider('#aud-sfx', '#aud-sfx-val', 'sfx');
       const muteEl = this.contentPaneEl.querySelector('#aud-mute') as HTMLInputElement;
-      muteEl.addEventListener('change', () => this.cb.onChangeSound({ muted: muteEl.checked }));
+      muteEl.addEventListener('change', () => {
+        this.cb.onChangeSound({ muted: muteEl.checked });
+        this.renderSettingsPane();
+      });
       this.contentPaneEl.querySelector('#btn-test-whip')!.addEventListener('click', () => this.cb.onTestSound('whip'));
       this.contentPaneEl.querySelector('#btn-test-splash')!.addEventListener('click', () => this.cb.onTestSound('splash'));
       this.contentPaneEl.querySelector('#btn-test-stomp')!.addEventListener('click', () => this.cb.onTestSound('stomp'));
     } else if (this.activeTab === 'controls') {
       const labels: Record<KeybindAction, string> = {
-        moveLeft: 'Move Left · 向左移动',
-        moveRight: 'Move Right · 向右移动',
+        moveLeft: 'Steer Left · 左移转向',
+        moveRight: 'Steer Right · 右移转向',
         jump: 'Jump / Glide · 跳跃缓降',
-        dodge: 'Water-Shift Dodge · 穿水闪避',
-        skiff: 'Pogo-Skiff Ride · 乘伞突进 (30s)',
-        timeStop: 'Cane-Tap Time Stop · 敲伞时停 (60s)',
-        phantom: '50% Phantom Form · 化水虚影 (120s)',
-        interact: 'Enter / Exit Door · 进入建筑',
+        dodge: 'Water-Shift · 穿水闪避',
+        skiff: 'Pogo Skiff · 乘伞突进 (30s)',
+        timeStop: 'Time Stop · 敲伞时停 (60s)',
+        phantom: 'Phantom · 化水虚影 (120s)',
+        interact: 'Enter / Exit · 进入建筑',
       };
       this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ CONTROLS & DRILL · 按键操作 ✦</h3>
+        <h3 class="hp-heading">✦ CONTROLS · 按键操作 ✦</h3>
         <div class="hp-keybind-grid">
           ${KEYBIND_ORDER.map((action) => {
             const listening = this.listeningKeybind === action;
@@ -431,7 +448,7 @@ export class GameHUD {
           }).join('')}
         </div>
         <div class="hp-mouse-note">
-          Mouse Left · 左键：3-Hit Diagonal Umbrella Sweep (三连斜向横扫) &nbsp;|&nbsp; Hold Mouse Right · 按住右键：0.22s Guard & 360° Aim &nbsp;|&nbsp; RMB + LMB：Snap-Shut Heavy Thrust
+          LMB · 左键：3-Hit Diagonal Sweep (三连斜向横扫) &nbsp;|&nbsp; Hold RMB · 按住右键：0.22s Guard & 360° Aim &nbsp;|&nbsp; RMB + LMB：Heavy Thrust &nbsp;|&nbsp; S + A/D：Steer Pogo-Skiff (4.8s)
         </div>
       `;
       this.contentPaneEl.querySelectorAll<HTMLButtonElement>('.hp-kb-btn').forEach((btn) => {
@@ -440,9 +457,9 @@ export class GameHUD {
           this.renderSettingsPane();
         });
       });
-    } else if (this.activeTab === 'gameplay') {
+    } else {
       this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ GAMEPLAY SETTINGS · 游戏选项 ✦</h3>
+        <h3 class="hp-heading">✦ GAMEPLAY · 游戏选项 ✦</h3>
         <div class="hp-section">
           <div class="hp-row">
             <span class="hp-label">Vitality System · 生命机制</span>
@@ -450,29 +467,16 @@ export class GameHUD {
           </div>
           <div class="hp-row">
             <span class="hp-label">Umbrella Guard Startup · 举伞前摇</span>
-            <span class="hp-badge">0.22s Vulnerable Deploy · 精准防御判定</span>
+            <span class="hp-badge">0.22s Vulnerable Deploy · 精准防御反震</span>
+          </div>
+          <div class="hp-row">
+            <span class="hp-label">Pogo-Skiff Steering · 乘伞操控</span>
+            <span class="hp-badge">4.8s Free A/D Steering · 自由左右转向</span>
           </div>
           <div class="hp-row">
             <span class="hp-label">Interior Acoustics · 室内雨声遮挡</span>
             <span class="hp-badge">3-Tier Web Audio Lowpass · 室外/有窗/地下</span>
           </div>
-        </div>
-      `;
-    } else if (this.activeTab === 'chronicles') {
-      this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ CHRONICLES & LOGS · 猎魔记录 ✦</h3>
-        <div class="hp-lore">
-          <p>Thirty years ago, the Wind & Rain Church chained an infant sea deity beneath Sanctum Cathedral, ushering in three decades of endless warm rain over Fogbell Town.</p>
-          <p>三十年前，风雨教会将幼年海神囚禁于圣所大教堂地底，令雾钟镇陷入三十年未曾停歇的温热暴雨。退休猎魔人格伦·温斯顿携黑铁长伞孤身而来。</p>
-          <p class="hp-lore-note">Step 1 Foundation: Complete 7-district Fogbell Town avenue, 4 enterable interiors, and Glenn Winston's combat kit.</p>
-        </div>
-      `;
-    } else {
-      this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ PROTOCOL & CREDITS · 制作与关于 ✦</h3>
-        <div class="hp-lore">
-          <p><b>Fogbell Town: Elegy of the Deep · 雾钟镇：深渊挽歌</b></p>
-          <p>2.5D Hand-Painted Gothic Action-Adventure · High-DPI Multi-Plane Canvas Engine & Procedural Web Audio API.</p>
         </div>
       `;
     }
