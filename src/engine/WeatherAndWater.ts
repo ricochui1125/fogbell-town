@@ -1,8 +1,8 @@
 import { AcousticEnvironment, UmbrellaShieldGeometry, WeatherMode } from '../types/game';
 
 interface RainStreak {
-  wx: number; // world X offset relative to camera window
-  wy: number; // world Y meters above ground (0..13)
+  x: number; // ABSOLUTE world X meters (independent of camera/player!)
+  y: number; // ABSOLUTE world Y meters above ground (0..14)
   speed: number;
   length: number;
   layer: 'mid' | 'fg';
@@ -10,8 +10,8 @@ interface RainStreak {
 }
 
 interface MapleLeafParticle {
-  sx: number; // normalized 0..1 screen X
-  sy: number; // normalized 0..1 screen Y
+  x: number; // ABSOLUTE world X meters (freezes accurately in world space during Time Stop!)
+  y: number; // ABSOLUTE world Y meters
   fg: boolean;
   size: number;
   rot: number;
@@ -22,14 +22,25 @@ interface MapleLeafParticle {
 }
 
 interface ClearWaterDroplet {
-  x: number; // world meters
+  x: number;
   y: number;
   vx: number;
   vy: number;
   age: number;
   maxAge: number;
-  radius: number; // px at baseline scale
-  streak: boolean; // sleek mist streak for SPACE dodge cluster!
+  radius: number;
+  streak: boolean;
+  alpha: number;
+}
+
+interface AirCurrentTrail {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  len: number;
+  age: number;
+  maxAge: number;
   alpha: number;
 }
 
@@ -61,53 +72,67 @@ interface CaneShockwave {
 
 /**
  * Manages:
- * - Diagonal slanted pale-silver rain streaks with REAL physical canopy collision/deflection
- *   leaving a crystal-clear dry shelter corridor beneath Glenn's open umbrella
- * - Subtle, realistic, nearly invisible clear rainwater effects (opacity 0.15-0.35 + thin silver specular highlights)
- *   for SPACE dodge droplet cluster, Q phantom impact bursts, footsteps, skiff wake, and ground ripples
- * - Drifting midground & soft-blurred foreground crimson maple leaves
- * - Crisp Nine Sols / Silksong calligraphic silver-and-mist slash arcs & frozen Time-Stop echoes
+ * - WORLD-ANCHORED diagonal pale-silver rain streaks & maple leaves:
+ *     Every raindrop stores absolute world `(x, y)` independent of cameraX or Glenn's position!
+ *     During Time Stop (`E`), raindrops freeze strictly at their world coordinates in mid-air
+ *     and NEVER slide or follow Glenn as he walks or dashes across the plaza!
+ * - Physical canopy collision & deflection leaving a dry shelter corridor beneath Glenn's open umbrella
+ * - Subtle, nearly invisible clear rainwater droplets & streaks for SPACE dodge and Q phantom
+ * - Clean translucent pale-silver air-current & rain-parting slipstreams for S Skiff Dash (ZERO yellow lines!)
+ * - Crisp calligraphic silver-and-mist slash arcs & delayed Time-Stop detonation echoes
  */
 export class WeatherAndWaterSystem {
   private readonly rain: RainStreak[] = [];
   private readonly leaves: MapleLeafParticle[] = [];
   private readonly droplets: ClearWaterDroplet[] = [];
+  private readonly airTrails: AirCurrentTrail[] = [];
   private readonly ripples: WaterRipple[] = [];
   public readonly slashes: SlashVFX[] = [];
   private readonly shockwaves: CaneShockwave[] = [];
 
-  // Optional Monocle Weakness Break shrinking target ring (ready for Boss encounters)
   private weaknessRing: { x: number; y: number; progress: number } | null = null;
-
-  private readonly rainSlantSlope = -0.23; // horizontal world meters shifted per meter dropped
+  private readonly rainSlantSlope = -0.23;
   private rainRippleTimer = 0;
+  private initializedWorldX = false;
 
   constructor() {
-    for (let i = 0; i < 310; i++) {
-      const fg = i < 72;
+    for (let i = 0; i < 360; i++) {
+      const fg = i < 78;
       this.rain.push({
-        wx: (Math.random() - 0.5) * 34,
-        wy: Math.random() * 13.5,
+        x: 191 + (Math.random() - 0.5) * 44,
+        y: Math.random() * 14.5,
         speed: fg ? 19 + Math.random() * 7 : 14 + Math.random() * 6,
-        length: fg ? 0.85 + Math.random() * 0.55 : 0.55 + Math.random() * 0.42,
+        length: fg ? 0.85 + Math.random() * 0.5 : 0.52 + Math.random() * 0.4,
         layer: fg ? 'fg' : 'mid',
-        alpha: fg ? 0.24 + Math.random() * 0.12 : 0.16 + Math.random() * 0.11,
+        alpha: fg ? 0.24 + Math.random() * 0.12 : 0.17 + Math.random() * 0.11,
       });
     }
 
-    for (let i = 0; i < 62; i++) {
-      const fg = i < 16;
+    for (let i = 0; i < 56; i++) {
+      const fg = i < 14;
       this.leaves.push({
-        sx: Math.random(),
-        sy: Math.random(),
+        x: 191 + (Math.random() - 0.5) * 40,
+        y: 0.4 + Math.random() * 12.5,
         fg,
-        size: fg ? 24 + Math.random() * 18 : 11 + Math.random() * 9,
+        size: fg ? 22 + Math.random() * 14 : 11 + Math.random() * 8,
         rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 3.0,
-        vx: -0.055 - Math.random() * 0.05,
-        vy: 0.055 + Math.random() * 0.075,
+        vRot: (Math.random() - 0.5) * 2.8,
+        vx: -1.1 - Math.random() * 1.1,
+        vy: -0.9 - Math.random() * 1.0,
         phase: Math.random() * Math.PI * 2,
       });
+    }
+  }
+
+  public recenterWorldWeather(cameraX: number): void {
+    this.initializedWorldX = true;
+    for (const r of this.rain) {
+      r.x = cameraX + (Math.random() - 0.5) * 44;
+      r.y = Math.random() * 14.5;
+    }
+    for (const l of this.leaves) {
+      l.x = cameraX + (Math.random() - 0.5) * 40;
+      l.y = 0.5 + Math.random() * 12.5;
     }
   }
 
@@ -117,9 +142,6 @@ export class WeatherAndWaterSystem {
     this.ripples.push({ x, age: 0, maxAge, maxRadius, alpha });
   }
 
-  /**
-   * Subtle clear rainwater droplet burst (opacity 0.15-0.35 + crisp pale-silver specular highlight).
-   */
   public spawnClearDroplets(
     x: number,
     y: number,
@@ -146,8 +168,26 @@ export class WeatherAndWaterSystem {
   }
 
   /**
-   * SPACE Liquid-Water Dodge dispersion: sleek horizontal cluster of clear rainwater droplets & fine silver mist streaks!
+   * Subtle, clean translucent pale-silver air-current & rain-parting slipstream for S Skiff Dash (NO yellow lines!).
    */
+  public spawnSkiffAirCurrent(x: number, y: number, travelDir: 1 | -1): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    for (let i = 0; i < 2; i++) {
+      if (this.airTrails.length > 80) this.airTrails.shift();
+      this.airTrails.push({
+        x: x - travelDir * (0.2 + Math.random() * 0.45),
+        y: Math.max(0.14, y + 0.18 + Math.random() * 0.85),
+        vx: -travelDir * (3.2 + Math.random() * 2.6),
+        vy: (Math.random() - 0.35) * 0.65,
+        len: 0.85 + Math.random() * 0.95,
+        age: 0,
+        maxAge: 0.28 + Math.random() * 0.16,
+        alpha: 0.16 + Math.random() * 0.14,
+      });
+    }
+    this.spawnClearDroplets(x - travelDir * 0.35, y + 0.16, 2, -travelDir * 2.4, 1.3, false);
+  }
+
   public spawnDodgeRainCluster(x: number, y: number, facing: 1 | -1): void {
     this.spawnClearDroplets(x, y + 0.85, 8, facing * 4.5, 2.2, true);
     this.spawnClearDroplets(x, y + 0.45, 5, -facing * 2.2, 1.8, false);
@@ -166,7 +206,7 @@ export class WeatherAndWaterSystem {
       frozenInTimeStop: frozen,
       detonating: false,
     });
-    this.spawnClearDroplets(x + facing * (heavy ? 1.8 : 1.25), y + 1.18, heavy ? 18 : 10, facing * 4.2, 2.6, true);
+    this.spawnClearDroplets(x + facing * (heavy ? 1.8 : 1.25), y + 1.18, heavy ? 16 : 9, facing * 4.2, 2.4, true);
   }
 
   public releaseFrozenSlashes(): number {
@@ -185,8 +225,9 @@ export class WeatherAndWaterSystem {
   }
 
   public spawnCaneTapShockwave(x: number): void {
-    this.shockwaves.push({ x, age: 0, duration: 1.05 });
-    this.spawnRipple(x, 2.4, 0.95, 0.34);
+    this.shockwaves.push({ x, age: 0, duration: 1.1 });
+    this.spawnRipple(x, 2.6, 0.95, 0.36);
+    this.spawnClearDroplets(x, 0.12, 16, 0, 3.2, false);
   }
 
   public triggerWeaknessBreakRing(x: number, y: number): void {
@@ -202,6 +243,10 @@ export class WeatherAndWaterSystem {
     weather: WeatherMode,
     shield: UmbrellaShieldGeometry
   ): void {
+    if (!this.initializedWorldX) {
+      this.recenterWorldWeather(cameraX);
+    }
+
     const safeShieldActive =
       shield.active &&
       Number.isFinite(shield.centerX) &&
@@ -209,80 +254,85 @@ export class WeatherAndWaterSystem {
       Number.isFinite(shield.radius) &&
       shield.radius > 0.1;
 
-    // 1. Update Outdoor Diagonal Rain & Physical Canopy Deflection (frozen cleanly when worldDt === 0!)
+    // 1. WORLD-ANCHORED RAIN & MAPLE LEAVES: ONLY advance/wrap when worldDt > 0!
+    // When Time Stop (`E`) freezes worldDt === 0, EVERY single raindrop & leaf stays pinned at its exact world (x, y)!
     if (acoustic === 'outdoor' && worldDt > 0) {
-      const span = 34;
+      const span = 44;
       const halfSpan = span * 0.5;
       for (const r of this.rain) {
-        const prevY = r.wy;
-        r.wx += this.rainSlantSlope * r.speed * worldDt;
-        r.wy -= r.speed * worldDt;
+        const prevY = r.y;
+        r.x += this.rainSlantSlope * r.speed * worldDt;
+        r.y -= r.speed * worldDt;
 
-        // Wrap neatly around camera window
-        const worldDropX = cameraX + r.wx;
         if (safeShieldActive && r.layer === 'mid') {
-          const dyBelow = shield.centerY - r.wy;
+          const dyBelow = shield.centerY - r.y;
           if (dyBelow >= -0.35) {
-            const xAtCanopy = worldDropX - dyBelow * this.rainSlantSlope;
+            const xAtCanopy = r.x - dyBelow * this.rainSlantSlope;
             const dx = xAtCanopy - shield.centerX;
             if (Math.abs(dx) <= shield.radius) {
               const norm = Math.min(1, Math.abs(dx) / shield.radius);
               const domeY = shield.centerY - 0.12 + Math.sqrt(Math.max(0, 1 - norm * norm)) * 0.34;
-              // Deflect right off the curved top surface of Glenn's open umbrella!
-              if (prevY >= domeY - 0.18 && r.wy <= domeY + 0.24) {
+              if (prevY >= domeY - 0.18 && r.y <= domeY + 0.24) {
                 const side = dx >= 0 ? 1 : -1;
                 if (Math.random() < 0.45) {
-                  this.spawnClearDroplets(worldDropX, domeY + 0.05, 1, side * (1.2 + Math.random() * 1.6), 0.9, false);
+                  this.spawnClearDroplets(r.x, domeY + 0.05, 1, side * (1.2 + Math.random() * 1.6), 0.9, false);
                 }
-                r.wy = 12.2 + Math.random() * 2.2;
-                r.wx = (Math.random() - 0.5) * span;
+                r.y = 12.6 + Math.random() * 2.2;
+                r.x = cameraX + (Math.random() - 0.5) * span;
                 continue;
               }
             }
           }
         }
 
-        if (r.wy < 0) {
-          r.wy = 12.2 + Math.random() * 2.4;
-          r.wx = (Math.random() - 0.5) * span;
+        if (r.y < 0) {
+          r.y = 12.6 + Math.random() * 2.4;
+          r.x = cameraX + (Math.random() - 0.5) * span;
         }
-        if (r.wx < -halfSpan) r.wx += span;
-        if (r.wx > halfSpan) r.wx -= span;
+        // Keep active falling rain populated around moving camera (NEVER runs while frozen!)
+        if (r.x < cameraX - halfSpan) r.x += span;
+        else if (r.x > cameraX + halfSpan) r.x -= span;
       }
 
-      // Drifting crimson maple leaves
+      // World-space crimson maple leaves (freeze in exact mid-air during Time Stop!)
+      const leafSpan = 40;
+      const leafHalf = leafSpan * 0.5;
       for (const l of this.leaves) {
-        l.sx += (l.vx + Math.sin(worldElapsed * 1.4 + l.phase) * 0.022) * worldDt;
-        l.sy += (l.vy + Math.cos(worldElapsed * 2.0 + l.phase) * 0.014) * worldDt;
+        l.x += (l.vx + Math.sin(worldElapsed * 1.5 + l.phase) * 0.45) * worldDt;
+        l.y += (l.vy + Math.cos(worldElapsed * 2.1 + l.phase) * 0.25) * worldDt;
         l.rot += l.vRot * worldDt;
-        if (l.sy > 1.08) { l.sy = -0.08; l.sx = Math.random() * 1.2; }
-        if (l.sx < -0.1) l.sx += 1.2;
+        if (l.y < -0.5) {
+          l.y = 11.8 + Math.random() * 2.5;
+          l.x = cameraX + (Math.random() - 0.5) * leafSpan;
+        }
+        if (l.x < cameraX - leafHalf) l.x += leafSpan;
+        else if (l.x > cameraX + leafHalf) l.x -= leafSpan;
       }
 
-      // Ambient raindrop puddles ripples (never spawning inside the dry shelter beneath Glenn's umbrella!)
+      // Ambient raindrop puddle ripples (never inside dry umbrella shelter!)
       this.rainRippleTimer -= worldDt;
       const interval = weather === 'tempest' ? 0.055 : weather === 'storm_leaves' ? 0.08 : 0.15;
       if (this.rainRippleTimer <= 0) {
         this.rainRippleTimer = interval;
-        const rx = cameraX + (Math.random() - 0.5) * 20;
+        const rx = cameraX + (Math.random() - 0.5) * 22;
         let underDryShelter = false;
         if (safeShieldActive) {
           const shelterCenterAtGround = shield.centerX + shield.centerY * this.rainSlantSlope;
           underDryShelter = Math.abs(rx - shelterCenterAtGround) <= shield.radius * 1.05;
         }
         if (!underDryShelter) {
-          this.spawnRipple(rx, 0.3 + Math.random() * 0.34, 0.52, 0.22);
+          this.spawnRipple(rx, 0.32 + Math.random() * 0.34, 0.52, 0.24);
         }
       }
     }
 
-    // 2. Update Ripples (frozen in Time Stop)
+    // 2. Ripples freeze in Time Stop
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       this.ripples[i].age += worldDt;
       if (this.ripples[i].age >= this.ripples[i].maxAge) this.ripples.splice(i, 1);
     }
 
-    // 3. Update Clear Water Droplets & Slashes (live at realDt for Glenn!)
+    // 3. Glenn's active droplets, air-current trails & slashes live at realDt
     for (let i = this.droplets.length - 1; i >= 0; i--) {
       const p = this.droplets[i];
       p.age += realDt;
@@ -293,6 +343,17 @@ export class WeatherAndWaterSystem {
       p.vy -= (p.streak ? 4.5 : 13.0) * realDt;
       p.x += p.vx * realDt;
       p.y = Math.max(0.02, p.y + p.vy * realDt);
+    }
+
+    for (let i = this.airTrails.length - 1; i >= 0; i--) {
+      const a = this.airTrails[i];
+      a.age += realDt;
+      if (a.age >= a.maxAge) {
+        this.airTrails.splice(i, 1);
+        continue;
+      }
+      a.x += a.vx * realDt;
+      a.y += a.vy * realDt;
     }
 
     for (let i = this.slashes.length - 1; i >= 0; i--) {
@@ -327,12 +388,12 @@ export class WeatherAndWaterSystem {
       ctx.strokeStyle = `rgba(224, 236, 248, ${a})`;
       ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 6, rad, rad * 0.24, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy + 8, rad, rad * 0.24, 0, 0, Math.PI * 2);
       ctx.stroke();
       if (p > 0.18) {
         ctx.strokeStyle = `rgba(244, 249, 255, ${a * 0.55})`;
         ctx.beginPath();
-        ctx.ellipse(sx, sy + 6, rad * 0.65, rad * 0.16, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy + 8, rad * 0.65, rad * 0.16, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
@@ -342,14 +403,13 @@ export class WeatherAndWaterSystem {
   public drawRainLayer(
     ctx: CanvasRenderingContext2D,
     layer: 'mid' | 'fg',
-    cameraX: number,
     toScreen: (wx: number, wy: number) => [number, number],
-    ppu: number,
+    W: number,
     weather: WeatherMode,
     shield: UmbrellaShieldGeometry
   ): void {
     const density =
-      weather === 'tempest' ? 1.0 : weather === 'storm_leaves' ? 0.86 : weather === 'drizzle' ? 0.5 : 0.3;
+      weather === 'tempest' ? 1.0 : weather === 'storm_leaves' ? 0.86 : weather === 'drizzle' ? 0.5 : 0.34;
     const maxCount = Math.floor(this.rain.length * density);
     const safeShield =
       layer === 'mid' &&
@@ -365,10 +425,9 @@ export class WeatherAndWaterSystem {
       const r = this.rain[i];
       if (r.layer !== layer) continue;
 
-      const wx = cameraX + r.wx;
-      const wy = r.wy;
+      const wx = r.x;
+      const wy = r.y;
 
-      // Clip any rain streak entering the dry shelter corridor beneath the open umbrella!
       if (safeShield) {
         const dyBelow = shield.centerY - wy;
         if (dyBelow >= -0.25) {
@@ -377,12 +436,13 @@ export class WeatherAndWaterSystem {
           if (Math.abs(dx) <= shield.radius) {
             const norm = Math.min(1, Math.abs(dx) / shield.radius);
             const domeY = shield.centerY - 0.12 + Math.sqrt(Math.max(0, 1 - norm * norm)) * 0.34;
-            if (wy < domeY + 0.15) continue; // DRY SHELTER ZONE!
+            if (wy < domeY + 0.15) continue;
           }
         }
       }
 
       const [sx0, sy0] = toScreen(wx, wy + r.length);
+      if (sx0 < -40 || sx0 > W + 40) continue;
       const [sx1, sy1] = toScreen(wx + r.length * this.rainSlantSlope, wy);
       ctx.strokeStyle = `rgba(222, 234, 248, ${r.alpha})`;
       ctx.lineWidth = layer === 'fg' ? 1.45 : 1.0;
@@ -398,19 +458,21 @@ export class WeatherAndWaterSystem {
     ctx: CanvasRenderingContext2D,
     leafImg: HTMLCanvasElement,
     fgOnly: boolean,
+    toScreen: (wx: number, wy: number) => [number, number],
     W: number,
-    H: number,
     weather: WeatherMode
   ): void {
-    const density = weather === 'storm_leaves' ? 1.0 : weather === 'tempest' ? 0.85 : 0.25;
+    const density = weather === 'storm_leaves' ? 1.0 : weather === 'tempest' ? 0.85 : 0.3;
     const maxCount = Math.floor(this.leaves.length * density);
     ctx.save();
     if (fgOnly) ctx.filter = 'blur(2px)';
     for (let i = 0; i < maxCount; i++) {
       const l = this.leaves[i];
       if (l.fg !== fgOnly) continue;
+      const [sx, sy] = toScreen(l.x, l.y);
+      if (sx < -60 || sx > W + 60) continue;
       ctx.save();
-      ctx.translate(l.sx * W, l.sy * H);
+      ctx.translate(sx, sy);
       ctx.rotate(l.rot);
       ctx.globalAlpha = fgOnly ? 0.68 : 0.74;
       ctx.drawImage(leafImg, -l.size * 0.5, -l.size * 0.5, l.size, l.size);
@@ -419,10 +481,6 @@ export class WeatherAndWaterSystem {
     ctx.restore();
   }
 
-  /**
-   * Draws Glenn's subtle clear rainwater droplets, calligraphic silver-and-mist slash arcs,
-   * cane-tap shockwave rings, and Boss Monocle Weakness Break ring (ALL rendered in full color even during Time Stop!).
-   */
   public drawCombatVFX(
     ctx: CanvasRenderingContext2D,
     toScreen: (wx: number, wy: number) => [number, number],
@@ -433,23 +491,43 @@ export class WeatherAndWaterSystem {
     for (const sw of this.shockwaves) {
       const p = sw.age / sw.duration;
       const [sx, sy] = toScreen(sw.x, 0);
-      const rad = (0.5 + p * 12.0) * ppu;
+      const rad = (0.5 + p * 12.5) * ppu;
       ctx.save();
       ctx.globalAlpha = (1 - p) * 0.78;
       ctx.strokeStyle = '#efe0bc';
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 5, rad, rad * 0.24, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy + 6, rad, rad * 0.24, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(225, 238, 250, 0.7)';
+      ctx.strokeStyle = 'rgba(225, 238, 250, 0.72)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 5, rad * 0.72, rad * 0.17, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy + 6, rad * 0.72, rad * 0.17, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 2. Calligraphic Nine Sols / Silksong Silver-Steel & Clear-Rainwater Slash Arcs!
+    // 2. Clean Translucent Pale-Silver Air-Current & Rain-Parting Trails for S Skiff Dash (NO yellow!)
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const a of this.airTrails) {
+      const life = 1 - a.age / a.maxAge;
+      const [sx, sy] = toScreen(a.x, a.y);
+      const lenPx = a.len * ppu * (0.65 + life * 0.35);
+      const dir = a.vx >= 0 ? 1 : -1;
+      const grad = ctx.createLinearGradient(sx, sy, sx + dir * lenPx, sy);
+      grad.addColorStop(0, `rgba(232, 242, 252, ${a.alpha * life})`);
+      grad.addColorStop(1, 'rgba(220, 234, 248, 0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.5 + life * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + dir * lenPx * 0.5, sy - 4 * life, sx + dir * lenPx, sy + 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. Calligraphic Silver-Steel & Clear-Rainwater Slash Arcs
     for (const s of this.slashes) {
       const [sx, sy] = toScreen(s.x + s.facing * 0.4, s.y);
       const p = s.frozenInTimeStop ? 0.42 : s.age / s.duration;
@@ -460,7 +538,6 @@ export class WeatherAndWaterSystem {
       if (s.facing < 0) ctx.scale(-1, 1);
 
       if (s.heavy) {
-        // Piercing silver rapier lance + faint clear rainwater slipstream
         const len = (2.8 + p * 1.1) * ppu;
         const gr = ctx.createLinearGradient(0, 0, len, 0);
         gr.addColorStop(0, `rgba(218, 232, 246, ${0.08 * fade})`);
@@ -482,13 +559,11 @@ export class WeatherAndWaterSystem {
         ctx.stroke();
       }
 
-      // Expressive angled 2.5D sweeping horizontal crescent cleave!
       const tilt = s.step === 1 ? -0.14 : s.step === 2 ? 0.24 : 0.04;
       ctx.rotate(tilt);
       const rx = (s.heavy || s.step === 3 ? 2.3 : 1.9) * ppu;
       const ry = rx * 0.38;
 
-      // Subtle translucent pale-silver rainwater spray outer ribbon (NOT opaque cyan!)
       ctx.strokeStyle = `rgba(214, 228, 242, ${0.32 * fade})`;
       ctx.lineWidth = (s.heavy ? 18 : 13) * (0.45 + fade * 0.55);
       ctx.lineCap = 'round';
@@ -496,7 +571,6 @@ export class WeatherAndWaterSystem {
       ctx.ellipse(0.32 * ppu, 0, rx, ry, 0, -1.12, 1.12);
       ctx.stroke();
 
-      // Razor-crisp gleaming white-silver blade edge (Nine Sols calligraphic flash!)
       ctx.strokeStyle = `rgba(248, 252, 255, ${0.95 * fade})`;
       ctx.lineWidth = (s.heavy ? 4.8 : 3.4) * (0.5 + fade * 0.5);
       ctx.beginPath();
@@ -506,7 +580,7 @@ export class WeatherAndWaterSystem {
       ctx.restore();
     }
 
-    // 3. Subtle Clear Rainwater Droplets & Sleek Dodge Mist Streaks (opacity 0.15-0.35 + crisp silver rim!)
+    // 4. Subtle Clear Rainwater Droplets & SPACE Dodge Mist Streaks
     ctx.save();
     for (const d of this.droplets) {
       const [sx, sy] = toScreen(d.x, d.y);
@@ -515,7 +589,6 @@ export class WeatherAndWaterSystem {
       if (a < 0.01) continue;
 
       if (d.streak) {
-        // Sleek horizontal clear rainwater dispersion streak for SPACE dodge!
         const len = Math.max(8, Math.hypot(d.vx, d.vy) * 3.4);
         const ang = Math.atan2(-d.vy, d.vx);
         ctx.save();
@@ -528,7 +601,6 @@ export class WeatherAndWaterSystem {
         ctx.moveTo(-len * 0.5, 0);
         ctx.lineTo(len * 0.5, 0);
         ctx.stroke();
-        // Delicate white-silver specular glint along top of water streak
         ctx.strokeStyle = `rgba(255, 255, 255, ${a * 1.35})`;
         ctx.lineWidth = 0.9;
         ctx.beginPath();
@@ -537,7 +609,6 @@ export class WeatherAndWaterSystem {
         ctx.stroke();
         ctx.restore();
       } else {
-        // Tiny realistic colourless rainwater bead with delicate specular highlight!
         const rad = Math.max(1.0, d.radius * life);
         ctx.fillStyle = `rgba(218, 230, 242, ${a})`;
         ctx.beginPath();
@@ -550,7 +621,7 @@ export class WeatherAndWaterSystem {
     }
     ctx.restore();
 
-    // 4. Boss Monocle Weakness Break Target Ring (ready for Step 2 Bosses!)
+    // 5. Boss Monocle Weakness Break Ring
     if (this.weaknessRing) {
       const [rx, ry] = toScreen(this.weaknessRing.x, this.weaknessRing.y);
       const rad = (2.2 - this.weaknessRing.progress * 1.75) * ppu;

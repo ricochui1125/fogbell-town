@@ -4,6 +4,33 @@ export type WeatherMode = 'heavy_fog' | 'drizzle' | 'storm_leaves' | 'tempest';
 
 export type AcousticEnvironment = 'outdoor' | 'indoor_windowed' | 'underground';
 
+export type Language = 'zh-CN' | 'zh-TW' | 'en';
+
+export type KeybindAction =
+  | 'moveLeft'
+  | 'moveRight'
+  | 'jump'
+  | 'dodge'
+  | 'skiff'
+  | 'timeStop'
+  | 'phantom'
+  | 'interact';
+
+export type KeybindMap = Record<KeybindAction, string>;
+
+export interface SoundSettings {
+  master: number; // 0..1
+  rain: number;   // 0..1
+  sfx: number;    // 0..1
+  muted: boolean;
+}
+
+export interface UserSettings {
+  language: Language;
+  sound: SoundSettings;
+  keybinds: KeybindMap;
+}
+
 export type LocationId =
   | 'exterior'
   | 'tenement_interior'
@@ -31,10 +58,6 @@ export type GroundMaterial = 'cobble' | 'wood' | 'marble' | 'stone';
 
 export interface ZoneDef {
   id: string;
-  nameZh: string;
-  nameEn: string;
-  subtitleZh: string;
-  subtitleEn: string;
   xMin: number;
   xMax: number;
   lighting: LightingMode;
@@ -43,15 +66,13 @@ export interface ZoneDef {
 
 export interface InteriorDef {
   id: Exclude<LocationId, 'exterior'>;
-  nameZh: string;
-  nameEn: string;
-  subtitleZh: string;
-  subtitleEn: string;
   acoustic: AcousticEnvironment;
   xMin: number;
   xMax: number;
   floorMaterial: GroundMaterial;
 }
+
+export type DoorwayActionKind = 'enter' | 'exit' | 'descend' | 'ascend';
 
 export interface DoorwayDef {
   id: string;
@@ -59,10 +80,8 @@ export interface DoorwayDef {
   toLocation: LocationId;
   x: number;
   targetX: number;
-  promptZh: string;
-  promptEn: string;
-  actionLabelZh: string;
-  actionLabelEn: string;
+  targetNameKey: string;
+  actionKind: DoorwayActionKind;
   isHatch?: boolean;
 }
 
@@ -74,14 +93,23 @@ export interface UmbrellaShieldGeometry {
   aimAngle: number;
 }
 
+export interface SkillCooldownInfo {
+  action: 'dodge' | 'skiff' | 'timeStop' | 'phantom';
+  cooldown: number;
+  maxCooldown: number;
+  activeRemaining: number;
+  activeDuration: number;
+}
+
 export interface HudSnapshot {
   hpSeals: number;
   maxHpSeals: number;
-  zoneTitleZh: string;
-  zoneTitleEn: string;
-  zoneSubtitleZh: string;
+  zoneId: string;
   locationId: LocationId;
   nearbyDoorway: DoorwayDef | null;
   doorwayScreenPos: { x: number; y: number } | null;
   fadeOpacity: number;
+  skills: SkillCooldownInfo[];
+  settings: UserSettings;
+  settingsOpen: boolean;
 }

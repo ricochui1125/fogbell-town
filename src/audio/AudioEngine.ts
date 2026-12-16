@@ -1,21 +1,44 @@
-import { AcousticEnvironment, GroundMaterial, WeatherMode } from '../types/game';
+import { AcousticEnvironment, GroundMaterial, SoundSettings, WeatherMode } from '../types/game';
 
 /**
  * Procedural Web Audio Gothic Soundscape & Dynamic Acoustic Engine:
- * - Outdoor: Full-spectrum diagonal storm rain ambience
- * - Indoors with Windows: Muffled low-pass filtered rain (BiquadFilterNode ~380Hz + reduced gain)
- * - Underground / Windowless: 0% rain audio (completely silent rain), replaced by subtle cavernous room tone & echoing water drips
+ * - Separate Master / Rain & Ambience / Combat & SFX gain buses driven by Settings
+ * - 3-Tier Rain Acoustics: outdoor full storm, indoor_windowed low-pass muffled rain, underground 0% rain + echoing drips
+ * - Fast Stick / Badminton-Racket Whip Attack SFX (`Left Click`):
+ *     ~105ms high-Q bandpass noise sweep (350Hz -> 2600Hz -> 850Hz), crisp aerodynamic swish with zero dull thud/sword clang
+ * - Authoritative Heavy Ground-Stomp + Clockwork Chime (`E` Time Stop):
+ *     High-presence low-end stone/wood THUD + deep resonant bronze harmonic clockwork lock
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private rainBusGain: GainNode | null = null;
+  private sfxBusGain: GainNode | null = null;
+
   private rainGain: GainNode | null = null;
   private rainBandFilter: BiquadFilterNode | null = null;
   private rainLowpass: BiquadFilterNode | null = null;
   private undergroundToneGain: GainNode | null = null;
-  private noiseBuffer: AudioBuffer | null = null;
+
+  private pinkNoiseBuffer: AudioBuffer | null = null;
+  private whiteNoiseBuffer: AudioBuffer | null = null;
   private initialized = false;
-  public muted = false;
+
+  private settings: SoundSettings = {
+    master: 0.85,
+    rain: 0.85,
+    sfx: 0.92,
+    muted: false,
+  };
+
+  public applySoundSettings(s: SoundSettings): void {
+    this.settings = { ...s };
+    if (!this.ctx || !this.masterGain || !this.rainBusGain || !this.sfxBusGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(s.muted ? 0 : s.master * 0.65, now, 0.04);
+    this.rainBusGain.gain.setTargetAtTime(s.rain, now, 0.05);
+    this.sfxBusGain.gain.setTargetAtTime(s.sfx, now, 0.04);
+  }
 
   public unlock(): void {
     if (this.initialized) {
@@ -31,26 +54,38 @@ export class AudioEngine {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
+
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.44;
+      this.masterGain.gain.value = this.settings.muted ? 0 : this.settings.master * 0.65;
       this.masterGain.connect(this.ctx.destination);
 
-      // Shared 2-second pink-tinted noise buffer
+      this.rainBusGain = this.ctx.createGain();
+      this.rainBusGain.gain.value = this.settings.rain;
+      this.rainBusGain.connect(this.masterGain);
+
+      this.sfxBusGain = this.ctx.createGain();
+      this.sfxBusGain.gain.value = this.settings.sfx;
+      this.sfxBusGain.connect(this.masterGain);
+
+      // Shared 2-second pink & crisp white noise buffers
       const sr = this.ctx.sampleRate;
-      this.noiseBuffer = this.ctx.createBuffer(1, sr * 2, sr);
-      const data = this.noiseBuffer.getChannelData(0);
+      this.pinkNoiseBuffer = this.ctx.createBuffer(1, sr * 2, sr);
+      this.whiteNoiseBuffer = this.ctx.createBuffer(1, sr * 2, sr);
+      const pData = this.pinkNoiseBuffer.getChannelData(0);
+      const wData = this.whiteNoiseBuffer.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0;
-      for (let i = 0; i < data.length; i++) {
+      for (let i = 0; i < pData.length; i++) {
         const white = Math.random() * 2 - 1;
+        wData[i] = white;
         b0 = 0.997 * b0 + white * 0.029;
         b1 = 0.985 * b1 + white * 0.032;
         b2 = 0.95 * b2 + white * 0.048;
-        data[i] = (b0 + b1 + b2 + white * 0.18) * 0.55;
+        pData[i] = (b0 + b1 + b2 + white * 0.18) * 0.55;
       }
 
-      // Rainstorm bed routed through bandpass + dynamic indoor/outdoor lowpass BiquadFilterNode!
+      // Rainstorm bed routed through bandpass + dynamic indoor/outdoor lowpass BiquadFilterNode
       const rainSrc = this.ctx.createBufferSource();
-      rainSrc.buffer = this.noiseBuffer;
+      rainSrc.buffer = this.pinkNoiseBuffer;
       rainSrc.loop = true;
 
       this.rainBandFilter = this.ctx.createBiquadFilter();
@@ -69,10 +104,10 @@ export class AudioEngine {
       rainSrc.connect(this.rainBandFilter);
       this.rainBandFilter.connect(this.rainLowpass);
       this.rainLowpass.connect(this.rainGain);
-      this.rainGain.connect(this.masterGain);
+      this.rainGain.connect(this.rainBusGain);
       rainSrc.start();
 
-      // Subtle subterranean cavernous room-tone drone (only audible in windowless underground zones!)
+      // Subtle subterranean cavernous room-tone drone (windowless underground lab only!)
       const droneOsc = this.ctx.createOscillator();
       droneOsc.type = 'sine';
       droneOsc.frequency.value = 54;
@@ -83,7 +118,7 @@ export class AudioEngine {
       this.undergroundToneGain.gain.value = 0.0;
       droneOsc.connect(droneFilter);
       droneFilter.connect(this.undergroundToneGain);
-      this.undergroundToneGain.connect(this.masterGain);
+      this.undergroundToneGain.connect(this.rainBusGain);
       droneOsc.start();
 
       this.initialized = true;
@@ -110,24 +145,21 @@ export class AudioEngine {
             : 0.1;
 
     if (isTimeStopped) {
-      this.rainGain.gain.setTargetAtTime(0.015, now, 0.12);
-      this.rainLowpass.frequency.setTargetAtTime(220, now, 0.12);
-      this.undergroundToneGain.gain.setTargetAtTime(0.02, now, 0.15);
+      this.rainGain.gain.setTargetAtTime(0.008, now, 0.08);
+      this.rainLowpass.frequency.setTargetAtTime(190, now, 0.08);
+      this.undergroundToneGain.gain.setTargetAtTime(0.015, now, 0.12);
       return;
     }
 
     if (acoustic === 'underground') {
-      // Windowless Underground: 0% rain audio — completely silent rain + subtle subterranean room tone!
       this.rainGain.gain.setTargetAtTime(0.0, now, 0.22);
       this.rainLowpass.frequency.setTargetAtTime(160, now, 0.22);
-      this.undergroundToneGain.gain.setTargetAtTime(0.085, now, 0.35);
+      this.undergroundToneGain.gain.setTargetAtTime(0.09, now, 0.32);
     } else if (acoustic === 'indoor_windowed') {
-      // Indoors with Windows: quiet, muffled indoor rain via BiquadFilterNode low-pass!
       this.rainGain.gain.setTargetAtTime(baseRain * 0.28, now, 0.22);
       this.rainLowpass.frequency.setTargetAtTime(390, now, 0.22);
       this.undergroundToneGain.gain.setTargetAtTime(0.02, now, 0.3);
     } else {
-      // Outdoors: full crisp diagonal rainstorm ambience
       this.rainGain.gain.setTargetAtTime(baseRain, now, 0.2);
       this.rainLowpass.frequency.setTargetAtTime(6800, now, 0.2);
       this.undergroundToneGain.gain.setTargetAtTime(0.0, now, 0.25);
@@ -135,11 +167,10 @@ export class AudioEngine {
   }
 
   public playUndergroundDrip(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.rainBusGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
     const baseFreq = 980 + Math.random() * 680;
-    // Primary cavernous water drip plink + faint echo
-    for (const [delay, amp] of [[0, 0.085], [0.22, 0.032], [0.46, 0.012]]) {
+    for (const [delay, amp] of [[0, 0.1], [0.22, 0.036], [0.46, 0.014]]) {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
@@ -148,31 +179,29 @@ export class AudioEngine {
       g.gain.setValueAtTime(amp, now + delay);
       g.gain.exponentialRampToValueAtTime(0.0008, now + delay + 0.14);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.rainBusGain);
       osc.start(now + delay);
       osc.stop(now + delay + 0.15);
     }
   }
 
   public playDoorTransition(isHatch: boolean): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
     if (isHatch) {
-      // Heavy iron lab hatch clank
-      this.playNoiseBurst(0.24, 620, 1.8, 0.22);
+      this.playNoiseBurst(0.24, 620, 1.8, 0.26);
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(160, now);
       osc.frequency.exponentialRampToValueAtTime(58, now + 0.26);
-      g.gain.setValueAtTime(0.2, now);
+      g.gain.setValueAtTime(0.24, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxBusGain);
       osc.start(now);
       osc.stop(now + 0.3);
     } else {
-      // Heavy Gothic oak door creak & solemn latch click
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sawtooth';
@@ -181,18 +210,18 @@ export class AudioEngine {
       const f = this.ctx.createBiquadFilter();
       f.type = 'lowpass';
       f.frequency.value = 420;
-      g.gain.setValueAtTime(0.09, now);
+      g.gain.setValueAtTime(0.1, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
       osc.connect(f);
       f.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxBusGain);
       osc.start(now);
       osc.stop(now + 0.35);
     }
   }
 
   public playFootstep(mat: GroundMaterial, intensity = 1.0): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || !this.pinkNoiseBuffer || this.settings.muted) return;
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
@@ -204,24 +233,24 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.11 * intensity, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxBusGain);
     osc.start(now);
     osc.stop(now + 0.065);
 
     if (mat === 'cobble') {
-      this.playNoiseBurst(0.085, 2200, 1.4, 0.09 * intensity);
+      this.playNoiseBurst(0.08, 2200, 1.4, 0.08 * intensity);
     }
   }
 
   public playJump(wet: boolean): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
-    this.playNoiseBurst(0.14, wet ? 1750 : 900, 1.1, 0.14);
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    this.playNoiseBurst(0.13, wet ? 1750 : 900, 1.1, 0.14);
   }
 
   public playUmbrellaOpen(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
-    this.playNoiseBurst(0.18, 950, 0.9, 0.18);
+    this.playNoiseBurst(0.18, 950, 0.9, 0.2);
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
@@ -231,65 +260,98 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.14, now + 0.16);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxBusGain);
     osc.start(now + 0.15);
     osc.stop(now + 0.24);
   }
 
   public playUmbrellaClose(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
-    this.playNoiseBurst(0.11, 1300, 1.2, 0.12);
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    this.playNoiseBurst(0.11, 1300, 1.2, 0.13);
   }
 
+  /**
+   * REQUIREMENT #5: Fast Stick / Badminton-Racket Aerodynamic Whip SFX (`Left Click`):
+   * - ~105ms burst of crisp white/pink noise routed through a high-Q bandpass BiquadFilterNode
+   * - Rapid frequency sweep: 350Hz -> 2600Hz -> 850Hz with tight snappy envelope
+   * - ZERO dull low-end thuds or heavy sword clangs!
+   */
   public playSlash(pitch = 1.0): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || !this.whiteNoiseBuffer || this.settings.muted) return;
     const now = this.ctx.currentTime;
-    this.playNoiseBurst(0.2, 1950 * pitch, 1.3, 0.24);
-    const osc = this.ctx.createOscillator();
+    const dur = 0.106; // ~105ms crisp racket/stick whip!
+
+    // Primary high-Q aerodynamic shaft-whip bandpass sweep (350Hz -> 2600Hz -> 850Hz)
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.whiteNoiseBuffer;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 320; // strictly remove any dull low-end mud!
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 4.8;
+    bp.frequency.setValueAtTime(350 * pitch, now);
+    bp.frequency.exponentialRampToValueAtTime(2600 * pitch, now + 0.042);
+    bp.frequency.exponentialRampToValueAtTime(850 * pitch, now + dur);
+
     const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(1480 * pitch, now);
-    osc.frequency.exponentialRampToValueAtTime(740 * pitch, now + 0.18);
-    g.gain.setValueAtTime(0.09, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-    osc.connect(g);
-    g.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.21);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.58, now + 0.028);
+    g.gain.exponentialRampToValueAtTime(0.18, now + 0.068);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.008);
+
+    src.connect(hp);
+    hp.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxBusGain);
+    src.start(now, Math.random() * 1.2, dur + 0.02);
+
+    // Subtle secondary high-velocity air-cut swish harmonic (badminton string/frame crispness!)
+    const airSrc = this.ctx.createBufferSource();
+    airSrc.buffer = this.whiteNoiseBuffer;
+    const airBp = this.ctx.createBiquadFilter();
+    airBp.type = 'bandpass';
+    airBp.Q.value = 6.2;
+    airBp.frequency.setValueAtTime(900 * pitch, now + 0.008);
+    airBp.frequency.exponentialRampToValueAtTime(3800 * pitch, now + 0.048);
+    airBp.frequency.exponentialRampToValueAtTime(1400 * pitch, now + dur);
+
+    const ag = this.ctx.createGain();
+    ag.gain.setValueAtTime(0.001, now);
+    ag.gain.linearRampToValueAtTime(0.24, now + 0.036);
+    ag.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    airSrc.connect(airBp);
+    airBp.connect(ag);
+    ag.connect(this.sfxBusGain);
+    airSrc.start(now, Math.random() * 1.2, dur + 0.015);
   }
 
   public playSnapShutHeavyThrust(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
+    // Crisp mechanical umbrella snap-shut click
     const snap = this.ctx.createOscillator();
     const sg = this.ctx.createGain();
     snap.type = 'square';
-    snap.frequency.setValueAtTime(1650, now);
-    snap.frequency.exponentialRampToValueAtTime(220, now + 0.04);
+    snap.frequency.setValueAtTime(1780, now);
+    snap.frequency.exponentialRampToValueAtTime(280, now + 0.036);
     sg.gain.setValueAtTime(0.16, now);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
     snap.connect(sg);
-    sg.connect(this.masterGain);
+    sg.connect(this.sfxBusGain);
     snap.start(now);
-    snap.stop(now + 0.05);
+    snap.stop(now + 0.045);
 
-    this.playNoiseBurst(0.28, 2500, 1.1, 0.3);
-    const ring = this.ctx.createOscillator();
-    const rg = this.ctx.createGain();
-    ring.type = 'triangle';
-    ring.frequency.setValueAtTime(920, now + 0.02);
-    ring.frequency.exponentialRampToValueAtTime(320, now + 0.28);
-    rg.gain.setValueAtTime(0.16, now + 0.02);
-    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    ring.connect(rg);
-    rg.connect(this.masterGain);
-    ring.start(now + 0.02);
-    ring.stop(now + 0.32);
+    // Followed immediately by a sharper, higher-velocity aerodynamic piercing whip!
+    this.playSlash(1.18);
   }
 
   public playWaterShift(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
-    this.playNoiseBurst(0.3, 1380, 1.8, 0.28);
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    this.playNoiseBurst(0.28, 1380, 1.8, 0.26);
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -299,59 +361,100 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.14, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxBusGain);
     osc.start(now);
     osc.stop(now + 0.29);
   }
 
   public playSkiffLaunch(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     this.playUmbrellaOpen();
-    this.playNoiseBurst(0.42, 1600, 1.2, 0.24);
+    this.playNoiseBurst(0.36, 1750, 1.4, 0.22);
   }
 
+  /**
+   * REQUIREMENT #4: Much Louder, Authoritative Umbrella Ground-Stomp & Metallic Clockwork Chime (`E` Time Stop)!
+   */
   public playTimeStopTap(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || !this.pinkNoiseBuffer || this.settings.muted) return;
     const now = this.ctx.currentTime;
-    const bellFreqs = [880, 1320, 440, 110];
-    bellFreqs.forEach((f, idx) => {
-      if (!this.ctx || !this.masterGain) return;
+
+    // 1. Heavy authoritative low-end stone-and-wood THUD!
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(148, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+    subG.gain.setValueAtTime(0.85, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+    sub.connect(subG);
+    subG.connect(this.sfxBusGain);
+    sub.start(now);
+    sub.stop(now + 0.55);
+
+    // 2. Wooden shaft & granite cobblestone impact body knock
+    const knock = this.ctx.createOscillator();
+    const knockG = this.ctx.createGain();
+    knock.type = 'triangle';
+    knock.frequency.setValueAtTime(245, now);
+    knock.frequency.exponentialRampToValueAtTime(68, now + 0.14);
+    knockG.gain.setValueAtTime(0.62, now);
+    knockG.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    knock.connect(knockG);
+    knockG.connect(this.sfxBusGain);
+    knock.start(now);
+    knock.stop(now + 0.2);
+
+    // 3. Stone crunch + crisp steel ferrule strike transient
+    this.playNoiseBurst(0.16, 340, 1.4, 0.65);
+    this.playNoiseBurst(0.075, 1950, 2.2, 0.42);
+
+    // 4. Deep resonant Victorian metallic clockwork chime & gear lock!
+    const bellFreqs: [number, number, number][] = [
+      [110, 0.42, 1.5],
+      [220, 0.34, 1.35],
+      [440, 0.26, 1.25],
+      [659.25, 0.18, 1.15],
+      [880, 0.16, 1.05],
+      [1318.5, 0.1, 0.9],
+    ];
+    for (const [f, amp, decay] of bellFreqs) {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = idx === 3 ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(f, now);
-      if (idx === 3) osc.frequency.exponentialRampToValueAtTime(46, now + 0.65);
-      g.gain.setValueAtTime(idx === 3 ? 0.32 : 0.14 / (idx + 1), now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + (idx === 3 ? 0.85 : 1.15));
+      osc.type = f <= 220 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, now + 0.012);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.022);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + decay);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxBusGain);
       osc.start(now);
-      osc.stop(now + 1.2);
-    });
+      osc.stop(now + decay + 0.04);
+    }
   }
 
   public playTimeStopResume(hasDetonations: boolean): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(220, now);
     osc.frequency.exponentialRampToValueAtTime(hasDetonations ? 1420 : 660, now + 0.22);
-    g.gain.setValueAtTime(0.22, now);
+    g.gain.setValueAtTime(0.26, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxBusGain);
     osc.start(now);
     osc.stop(now + 0.34);
 
     if (hasDetonations) {
-      this.playNoiseBurst(0.32, 3200, 1.4, 0.34);
+      this.playSlash(1.25);
     }
   }
 
   public playAqueousPhantom(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
     this.playNoiseBurst(0.45, 950, 2.2, 0.24);
     const osc = this.ctx.createOscillator();
@@ -362,13 +465,13 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.14, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxBusGain);
     osc.start(now);
     osc.stop(now + 0.52);
   }
 
   public playDistantFogbell(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.rainBusGain || this.settings.muted) return;
     const now = this.ctx.currentTime;
     for (const [f, amp] of [
       [196, 0.14],
@@ -382,17 +485,17 @@ export class AudioEngine {
       g.gain.setValueAtTime(amp, now);
       g.gain.exponentialRampToValueAtTime(0.0008, now + 3.2);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.rainBusGain);
       osc.start(now);
       osc.stop(now + 3.25);
     }
   }
 
   private playNoiseBurst(duration: number, freq: number, q: number, gainAmp: number): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    if (!this.ctx || !this.sfxBusGain || !this.pinkNoiseBuffer) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
+    src.buffer = this.pinkNoiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
@@ -405,7 +508,7 @@ export class AudioEngine {
 
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxBusGain);
     src.start(now, Math.random() * 1.1, duration + 0.02);
   }
 }
