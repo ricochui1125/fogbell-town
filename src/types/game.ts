@@ -4,6 +4,17 @@ export type WeatherMode = 'heavy_fog' | 'drizzle' | 'storm_leaves' | 'tempest';
 
 export type AcousticEnvironment = 'outdoor' | 'indoor_windowed' | 'underground';
 
+export type StageMusicKind =
+  | 'exterior_rain'
+  | 'harbor_fog'
+  | 'tenement'
+  | 'cathedral_sacred'
+  | 'reliquary_sacred'
+  | 'sewer_drips'
+  | 'abyssal_cavern';
+
+export type CheckpointFixtureKind = 'lantern' | 'candelabra' | 'sconce';
+
 export type Language = 'zh' | 'en';
 
 export type ResolutionPreset = 'auto' | '1280x720' | '1600x900' | '1920x1080';
@@ -35,8 +46,8 @@ export interface UserSettings {
 }
 
 /**
- * 14 Expansive Hollow Knight-Scale Stages across Fogbell Town, Sanctum Cathedral,
- * Cathedral Underground Complex (strictly inside Cathedral), High Altar & Abyssal Reservoir.
+ * 14 Expansive Hollow Knight-Scale Stages (20–24 unique stitched panorama panels each,
+ * 180m–216m wide, zero horizontal mirroring, zero pasted stickers, 100% empty of bosses/creatures).
  */
 export type StageId =
   | 'map1_entry_plaza'
@@ -76,82 +87,37 @@ export type CharacterActionState =
 
 export type GroundMaterial = 'cobble' | 'wood' | 'marble' | 'stone';
 
-export type DoorwayActionKind = 'enter' | 'exit' | 'descend' | 'ascend' | 'travel';
-
-export type PortalSpriteKind =
-  | 'gate_iron_arch'
-  | 'door_spiral_tower'
-  | 'stairwell_basement'
-  | 'door_iron_reliquary'
-  | 'arch_east_altar'
-  | 'sluice_altar_gate'
-  | 'embedded_facade'; // Centered directly on an existing painted building/wall door
-
-export type PropSpriteKind =
-  | 'cathedral'
-  | 'townhouse'
-  | 'gazebo'
-  | 'aqueduct_bay'
-  | 'harbor_warehouse'
-  | 'fish_market_stall'
-  | 'brazier_pillar';
-
-export type InteriorBackdropKey =
-  | 'cathedralNaveBg'
-  | 'cathedralNaveBay'
-  | 'tenementInteriorBg'
-  | 'tenementBayBg'
-  | 'bellTowerBelfryBg'
-  | 'belfryWingBg'
-  | 'crimsonReliquaryBg'
-  | 'b1CisternBg'
-  | 'alchemicalLabBg'
-  | 'alchemicalLabBay'
-  | 'b3IncubationVaultBg'
-  | 'highAltarBg'
-  | 'highAltarWingBg'
-  | 'b4AbyssalReservoirBg'
-  | 'abyssalWingBg';
+export type DoorwayActionKind = 'enter' | 'exit' | 'descend' | 'ascend' | 'travel' | 'sail';
 
 export interface StagePortalDef {
   id: string;
   fromStage: StageId;
   toStage: StageId;
+  /** Exact world X aligned dead-center on the naturally painted doorway / ship / stairway / gate / sluice */
   x: number;
   targetX: number;
   actionKind: DoorwayActionKind;
   targetStageKey: StageId;
-  visual: PortalSpriteKind;
-  scale?: number;
   promptY?: number;
   isHatch?: boolean;
 }
 
-export interface CheckpointBoothDef {
+export interface EnvironmentalCheckpointDef {
   id: string;
   stageId: StageId;
   order: number; // 1..14
   x: number;
+  /** Zone-matched fixture: wrought-iron lantern (streets/pier), brass candelabra (cathedral/tenement), oil sconce (basement/reservoir) */
+  fixture: CheckpointFixtureKind;
+  /** World height above groundY (0 for ground fixtures, ~2.1m for wall-mounted oil sconces) */
+  mountY: number;
 }
 
-export interface StagePropDef {
+export interface StageAmbientLight {
   x: number;
-  kind: PropSpriteKind;
-  scale?: number;
-  flipX?: boolean;
-}
-
-export interface StageTreeDef {
-  x: number;
-  scale: number;
-  layer: 'mid' | 'street';
-  flipX?: boolean;
-}
-
-export interface StageLampDef {
-  x: number;
-  kind: 'amber' | 'emerald' | 'crimson';
-  layer: 'mid' | 'street';
+  y: number;
+  tone: 'amber' | 'emerald' | 'crimson';
+  radius: number;
 }
 
 export interface StageDef {
@@ -159,30 +125,23 @@ export interface StageDef {
   order: number; // 1..14
   actGroup: StageActGroup;
   mode: 'exterior' | 'interior_hall';
+  /** Number of unique edge-to-edge stitched panorama panels (`20..24`), strictly ZERO horizontal mirroring */
+  panelCount: number;
+  /** World meters spanned by each `768×504` stitched panel (`9.0m`) */
+  panelWorldW: number;
   xMin: number;
   xMax: number;
   spawnX: number;
   acoustic: AcousticEnvironment;
+  music: StageMusicKind;
   lighting: LightingMode;
   weather: WeatherMode;
   floorMaterial: GroundMaterial;
-  roadKind?: 'cobble' | 'wood_pier';
-  /** Interior multi-bay painted backdrop config (100% hand-painted, zero coded walls) */
-  hallBayArt?: InteriorBackdropKey;
-  hallWestEntryArt?: InteriorBackdropKey;
-  hallCenterArt?: InteriorBackdropKey;
-  hallCenterStartX?: number;
-  hallCenterWidth?: number;
-  /** Window rain streak cutouts strictly inside painted window glass panes */
+  /** Window rain streaks clipped strictly inside painted window glass panes */
   windowRainStyle?: 'none' | 'cathedral_amber' | 'tenement_mullion' | 'belfry_storm';
-  /** World X coordinates of upward-flowing reverse-gravity water channels (Map 5 & Map 10) */
-  reverseDrainXs?: number[];
-  /** Interior warm/emerald/crimson ambient light positions (world X) for Glenn rim-lighting & halos */
-  interiorLights?: { x: number; y: number; tone: 'amber' | 'emerald' | 'crimson'; radius: number }[];
-  props: StagePropDef[];
-  trees: StageTreeDef[];
-  lamps: StageLampDef[];
-  checkpoint: CheckpointBoothDef;
+  /** World light positions solely for Glenn rim-lighting & subtle live glow shimmer */
+  ambientLights: StageAmbientLight[];
+  checkpoint: EnvironmentalCheckpointDef;
   portals: StagePortalDef[];
 }
 
@@ -203,7 +162,7 @@ export interface SkillCooldownInfo {
 }
 
 export interface WorldPromptSnapshot {
-  kind: 'portal' | 'booth_activate' | 'booth_travel';
+  kind: 'portal' | 'checkpoint_travel';
   actionText: string;
   targetText: string;
   screenX: number;
@@ -221,7 +180,7 @@ export interface HudSnapshot {
   settingsOpen: boolean;
   devMode: boolean;
   fastTravelOpen: boolean;
-  unlockedBoothIds: string[];
+  unlockedCheckpointIds: string[];
   activeCheckpointId: string;
   toastText: string | null;
 }

@@ -1,4 +1,4 @@
-import { InteriorBackdropKey, PortalSpriteKind, PropSpriteKind } from '../types/game';
+import { CheckpointFixtureKind, StageId } from '../types/game';
 
 export interface ArtAssetEntry {
   img: HTMLImageElement;
@@ -14,56 +14,31 @@ export interface SlashVfxBank {
   thrust: ArtAssetEntry;
 }
 
+export interface CheckpointFixturePair {
+  unlit: ArtAssetEntry;
+  lit: ArtAssetEntry;
+  /** Vertical offset in world meters from sprite bottom to lantern/flame bloom center */
+  glowOffsetY: number;
+}
+
+export interface StagePanelEntry {
+  img: HTMLImageElement;
+  loaded: boolean;
+}
+
 export interface ArtBank {
-  // Exterior buildings & props (100% painted textures — ZERO coded shapes!)
-  cathedral: ArtAssetEntry;
-  townhouse: ArtAssetEntry;
-  gazebo: ArtAssetEntry;
-  aqueductBay: ArtAssetEntry;
-  harborWarehouse: ArtAssetEntry;
-  fishMarketStall: ArtAssetEntry;
-  brazierPillar: ArtAssetEntry;
-  crimsonMaple: ArtAssetEntry;
-  ironStreetlamp: ArtAssetEntry;
-  stoneBalustrade: ArtAssetEntry;
+  /** Drifting autumn maple leaf texture for outdoor storm gusts */
   crimsonMapleLeaf: ArtAssetEntry;
 
-  // Roads & Far Skyline
-  farSkylineBg: ArtAssetEntry;
-  cobblestoneRoad: ArtAssetEntry;
-  woodPierRoad: ArtAssetEntry;
+  /** Zone-matched hand-painted Environmental Checkpoints (ZERO British telephone booths!) */
+  checkpoints: Record<CheckpointFixtureKind, CheckpointFixturePair>;
 
-  // Black British Telephone Booth Checkpoint (Dormant & Illuminated Amber Glass)
-  phoneBoothDormant: ArtAssetEntry;
-  phoneBoothLit: ArtAssetEntry;
-
-  // Hand-Painted Portals (Gates, Spiral Stair Door, Basement Stairwell, Reliquary Door, Altar Arch, Sluice)
-  gateIronArch: ArtAssetEntry;
-  doorSpiralTower: ArtAssetEntry;
-  stairwellBasement: ArtAssetEntry;
-  doorIronReliquary: ArtAssetEntry;
-  archEastAltar: ArtAssetEntry;
-  sluiceAltarGate: ArtAssetEntry;
-
-  // All 14-Stage Interior & Sanctum Backdrops + Seamless Wing Bays
-  cathedralNaveBg: ArtAssetEntry;
-  cathedralNaveBay: ArtAssetEntry;
-  tenementInteriorBg: ArtAssetEntry;
-  tenementBayBg: ArtAssetEntry;
-  bellTowerBelfryBg: ArtAssetEntry;
-  belfryWingBg: ArtAssetEntry;
-  crimsonReliquaryBg: ArtAssetEntry;
-  b1CisternBg: ArtAssetEntry;
-  alchemicalLabBg: ArtAssetEntry;
-  alchemicalLabBay: ArtAssetEntry;
-  b3IncubationVaultBg: ArtAssetEntry;
-  highAltarBg: ArtAssetEntry;
-  highAltarWingBg: ArtAssetEntry;
-  b4AbyssalReservoirBg: ArtAssetEntry;
-  abyssalWingBg: ArtAssetEntry;
-
-  // 4 Painterly Transparent Slash-Arc VFX Sprites (replaces ALL coded white stroke arcs!)
+  /** 4 High-DPI Painterly Silver-and-Mist Slash VFX Sprites (strictly forward-oriented) */
   slashVfx: SlashVfxBank;
+
+  /** On-demand lazy streaming cache for 20–24 panel stitched panoramas per stage */
+  getStagePanel: (stageId: StageId, index: number) => HTMLImageElement | null;
+  preloadStageWindow: (stageId: StageId, panelCount: number, centerIndex: number) => void;
 }
 
 function loadAsset(relPath: string, worldW: number, worldH: number): ArtAssetEntry {
@@ -78,53 +53,72 @@ function loadAsset(relPath: string, worldW: number, worldH: number): ArtAssetEnt
 }
 
 export function createArtBank(): ArtBank {
+  // Persistent per-stage panel cache so revisiting any stage renders instantaneously with zero re-fetch flicker
+  const stageCache = new Map<StageId, Map<number, StagePanelEntry>>();
+
+  const ensureStageMap = (stageId: StageId): Map<number, StagePanelEntry> => {
+    let map = stageCache.get(stageId);
+    if (!map) {
+      map = new Map<number, StagePanelEntry>();
+      stageCache.set(stageId, map);
+    }
+    return map;
+  };
+
+  const requestPanel = (stageId: StageId, index: number): StagePanelEntry => {
+    const map = ensureStageMap(stageId);
+    let entry = map.get(index);
+    if (!entry) {
+      const img = new Image();
+      entry = { img, loaded: false };
+      img.decoding = 'async';
+      const pad = String(index).padStart(2, '0');
+      const baseSrc = `./assets/stages/${stageId}/p${pad}.webp`;
+      let retries = 0;
+      img.onload = () => {
+        entry!.loaded = true;
+      };
+      img.onerror = () => {
+        if (retries < 3) {
+          retries++;
+          const delayMs = retries * 500;
+          window.setTimeout(() => {
+            if (!entry!.loaded) {
+              img.src = `${baseSrc}?r=${retries}`;
+            }
+          }, delayMs);
+        }
+      };
+      img.src = baseSrc;
+      map.set(index, entry);
+    }
+    return entry;
+  };
+
   return {
-    // Exterior buildings & architectural props
-    cathedral: loadAsset('cathedral.webp', 22.8, 13.05),
-    townhouse: loadAsset('townhouse.webp', 14.0, 11.75),
-    gazebo: loadAsset('gazebo.webp', 11.0, 11.4),
-    aqueductBay: loadAsset('aqueduct_bay.webp', 13.8, 10.3),
-    harborWarehouse: loadAsset('props/harbor_warehouse.png', 10.2, 10.45),
-    fishMarketStall: loadAsset('props/fish_market_stall.png', 8.4, 5.9),
-    brazierPillar: loadAsset('props/brazier_pillar.png', 2.8, 5.8),
-    crimsonMaple: loadAsset('crimson_maple.webp', 10.0, 9.05),
-    ironStreetlamp: loadAsset('iron_streetlamp.webp', 0.86, 5.55),
-    stoneBalustrade: loadAsset('props/stone_balustrade.png', 5.2, 1.82),
     crimsonMapleLeaf: loadAsset('props/crimson_maple_leaf.png', 0.45, 0.4),
 
-    // Roads & Far Skyline
-    farSkylineBg: loadAsset('far_skyline_bg.webp', 36, 20),
-    cobblestoneRoad: loadAsset('cobblestone_road.webp', 14.5, 7.6),
-    woodPierRoad: loadAsset('wood_pier_road.webp', 13.5, 5.0),
-
-    // Checkpoints: Black Victorian British Telephone Booths (364x688 aspect = 0.529 -> 2.15m x 4.06m!)
-    phoneBoothDormant: loadAsset('props/phone_booth_dormant.png', 2.15, 4.06),
-    phoneBoothLit: loadAsset('props/phone_booth_lit.png', 2.15, 4.06),
-
-    // Hand-Painted Portals
-    gateIronArch: loadAsset('props/gate_iron_arch.png', 4.6, 6.65),
-    doorSpiralTower: loadAsset('props/door_spiral_tower.png', 3.4, 7.1),
-    stairwellBasement: loadAsset('props/stairwell_basement.png', 4.4, 6.35),
-    doorIronReliquary: loadAsset('props/door_iron_reliquary.png', 3.9, 7.05),
-    archEastAltar: loadAsset('props/arch_east_altar.png', 6.8, 6.72),
-    sluiceAltarGate: loadAsset('props/sluice_altar_gate.png', 5.4, 5.86),
-
-    // 14-Stage Interior / Sanctum Backdrops & Seamless Wing Bays (all 1344x756 -> 24m x 13.5m)
-    cathedralNaveBg: loadAsset('cathedral_nave_bg.webp', 24, 13.5),
-    cathedralNaveBay: loadAsset('cathedral_nave_bay.webp', 24, 13.5),
-    tenementInteriorBg: loadAsset('tenement_interior_bg.webp', 24, 13.5),
-    tenementBayBg: loadAsset('tenement_bay_bg.webp', 24, 13.5),
-    bellTowerBelfryBg: loadAsset('bell_tower_belfry_bg.webp', 24, 13.5),
-    belfryWingBg: loadAsset('belfry_wing_bg.webp', 24, 13.5),
-    crimsonReliquaryBg: loadAsset('crimson_reliquary_bg.webp', 24, 13.5),
-    b1CisternBg: loadAsset('b1_cistern_bg.webp', 24, 13.5),
-    alchemicalLabBg: loadAsset('alchemical_lab_bg.webp', 24, 13.5),
-    alchemicalLabBay: loadAsset('alchemical_lab_bay.webp', 24, 13.5),
-    b3IncubationVaultBg: loadAsset('b3_incubation_vault_bg.webp', 24, 13.5),
-    highAltarBg: loadAsset('high_altar_bg.webp', 24, 13.5),
-    highAltarWingBg: loadAsset('high_altar_wing_bg.webp', 24, 13.5),
-    b4AbyssalReservoirBg: loadAsset('b4_abyssal_reservoir_bg.webp', 24, 13.5),
-    abyssalWingBg: loadAsset('abyssal_wing_bg.webp', 24, 13.5),
+    // 3 Zone-Matched Hand-Painted Environmental Checkpoints (unlit dormant -> glowing warm amber when lit!)
+    checkpoints: {
+      lantern: {
+        // 125x332 -> aspect 0.3765 -> stately wrought-iron street / harbor beacon
+        unlit: loadAsset('checkpoints/lantern_unlit.png', 1.48, 3.93),
+        lit: loadAsset('checkpoints/lantern_lit.png', 1.48, 3.93),
+        glowOffsetY: 3.18,
+      },
+      candelabra: {
+        // 179x316 -> aspect 0.566 -> ornate brass cathedral / sanctuary candelabra
+        unlit: loadAsset('checkpoints/candelabra_unlit.png', 1.62, 2.86),
+        lit: loadAsset('checkpoints/candelabra_lit.png', 1.62, 2.98),
+        glowOffsetY: 2.38,
+      },
+      sconce: {
+        // 167x270 -> aspect 0.618 -> wall-mounted iron oil lamp / alchemical glass sconce
+        unlit: loadAsset('checkpoints/sconce_unlit.png', 1.22, 1.98),
+        lit: loadAsset('checkpoints/sconce_lit.png', 1.22, 1.98),
+        glowOffsetY: 1.22,
+      },
+    },
 
     // 4 High-DPI Painterly Silver-and-Mist Slash VFX Sprites (strictly forward-oriented!)
     slashVfx: {
@@ -133,33 +127,19 @@ export function createArtBank(): ArtBank {
       finisher: loadAsset('vfx/slash_finisher.png', 4.1, 2.15),
       thrust: loadAsset('vfx/slash_thrust.png', 4.4, 1.28),
     },
+
+    getStagePanel(stageId: StageId, index: number): HTMLImageElement | null {
+      const entry = requestPanel(stageId, index);
+      return entry.loaded ? entry.img : null;
+    },
+
+    preloadStageWindow(stageId: StageId, panelCount: number, centerIndex: number): void {
+      const clamped = Math.max(0, Math.min(panelCount - 1, centerIndex));
+      // Stream visible panels + 2 neighboring panels on each side (~45m = 2 full screens!)
+      for (let d = 0; d <= 2; d++) {
+        if (clamped + d < panelCount) requestPanel(stageId, clamped + d);
+        if (d > 0 && clamped - d >= 0) requestPanel(stageId, clamped - d);
+      }
+    },
   };
-}
-
-export function getPropArt(bank: ArtBank, kind: PropSpriteKind): ArtAssetEntry {
-  switch (kind) {
-    case 'cathedral': return bank.cathedral;
-    case 'gazebo': return bank.gazebo;
-    case 'aqueduct_bay': return bank.aqueductBay;
-    case 'harbor_warehouse': return bank.harborWarehouse;
-    case 'fish_market_stall': return bank.fishMarketStall;
-    case 'brazier_pillar': return bank.brazierPillar;
-    default: return bank.townhouse;
-  }
-}
-
-export function getPortalArt(bank: ArtBank, kind: PortalSpriteKind): ArtAssetEntry | null {
-  switch (kind) {
-    case 'gate_iron_arch': return bank.gateIronArch;
-    case 'door_spiral_tower': return bank.doorSpiralTower;
-    case 'stairwell_basement': return bank.stairwellBasement;
-    case 'door_iron_reliquary': return bank.doorIronReliquary;
-    case 'arch_east_altar': return bank.archEastAltar;
-    case 'sluice_altar_gate': return bank.sluiceAltarGate;
-    default: return null;
-  }
-}
-
-export function getInteriorArt(bank: ArtBank, key: InteriorBackdropKey): ArtAssetEntry {
-  return bank[key];
 }

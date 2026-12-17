@@ -1,19 +1,28 @@
 import {
-  CheckpointBoothDef,
+  EnvironmentalCheckpointDef,
   StageDef,
   StageId,
   StagePortalDef,
 } from '../types/game';
 
 /**
- * EXPANSIVE HOLLOW KNIGHT-SCALE 14-STAGE WORLD GRAPH OF FOGBELL TOWN (`雾钟镇：深渊挽歌`):
- * - Every stage is a spacious, distinct, self-contained side-scrolling stage (72m–132m = 3 to 5.5 screens)
- *   leaving clean horizontal exploration corridors, regular-enemy room, collectible alcoves & wide boss arenas.
- * - End-of-stage / portal `[F]` transitions sit dead-center on actual painted gates, oak doors, spiral stairs,
- *   stone basement stairwells, iron reliquary doors, ascending altar arches, and the altar water sluice.
- * - STRICT SCRIPT ACCURACY: Both the Rusted Bell Tower (Map 8) and the entire Cathedral Basement
- *   (Maps 10 -> 11 -> 12) are accessed strictly from INSIDE Sanctum Cathedral Main Nave (Map 7) — NEVER outdoors!
- * - All 14 maps include a hand-painted Black Victorian British Telephone Booth (`黑色英式电话亭`) checkpoint.
+ * EXPANSIVE HOLLOW KNIGHT-SCALE 14-STAGE STITCHED PANORAMA WORLD GRAPH OF FOGBELL TOWN (`雾钟镇：深渊挽歌`):
+ * - Every stage is an expansive 20–24 unique edge-to-edge stitched panorama (`180m–216m` wide, `9.0m` per `768×504` panel)
+ *   with STRICTLY ZERO horizontal mirroring, ZERO pasted cutout stickers, ZERO coded waterfalls, and 100% empty boss arenas.
+ * - Every `[F]` portal sits dead-center on a natural landmark baked directly into the panorama artwork:
+ *     * Map 1 Moored Ship Dock (`x=132.5`) <-> Map 2 Return Ship Dock (`x=8.5`)
+ *     * Map 3 Mariners' Tenement Oak Door (`x=92.7`) <-> Map 4 Tenement Exit Door (`x=1.9`)
+ *     * Map 6 Sanctum Cathedral Main Oak Doors (`x=180.0`) <-> Map 7 Nave West Oak Door (`x=2.7`)
+ *     * Map 7 Nave Baked Masonry Bays (STRICTLY INSIDE CATHEDRAL — zero doors over stained glass!):
+ *       Spiral Stair Door (`x=54.0`) -> Map 8 Bell Tower
+ *       Stone Basement Stairwell (`x=108.0`) -> Map 10 B1 Cistern
+ *       Crimson Iron Door (`x=146.4`) -> Map 9 Crimson Reliquary
+ *       Grand East Ascending Arch (`x=207.0`) -> Map 13 High Altar
+ *     * Map 13 Altar Water Sluice (`x=171.0`) <-> Map 14 B4 Abyssal Reservoir (`x=7.9`, 100% empty chamber!)
+ * - Auto-Activating Environmental Checkpoints (ZERO British telephone booths!):
+ *     * Exterior Streets & Pier: Vintage Wrought-Iron Street Lantern (`lantern`)
+ *     * Cathedral / Tenement / Bell Tower / Reliquary / High Altar: Ornate Brass Candelabra (`candelabra`)
+ *     * Cathedral Basement (B1–B3) & Abyssal Reservoir (B4): Wall-Mounted Iron Oil Sconce (`sconce`)
  */
 export const STAGE_ORDER: StageId[] = [
   'map1_entry_plaza',
@@ -32,363 +41,355 @@ export const STAGE_ORDER: StageId[] = [
   'map14_b4_reservoir',
 ];
 
+const PANEL_WORLD_W = 9.0;
+
 export const STAGES: Record<StageId, StageDef> = {
   // ===========================================================================
   // ACT I — EXTERIOR DISTRICTS (Outdoors: Full Rain & Audio, Straight Roads)
   // ===========================================================================
 
-  // MAP 1: Town Entry & Flooded Plaza (110m — Boss #1: Drowned Walker space @ x=66..94)
+  // MAP 1: Town Entry & Flooded Plaza (20 panels = 180m)
   map1_entry_plaza: {
     id: 'map1_entry_plaza',
     order: 1,
     actGroup: 'act1',
     mode: 'exterior',
-    xMin: 2,
-    xMax: 110,
-    spawnX: 12,
+    panelCount: 20,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.0,
+    xMax: 178.0,
+    spawnX: 12.0,
     acoustic: 'outdoor',
+    music: 'exterior_rain',
     lighting: 'overcast',
     weather: 'storm_leaves',
     floorMaterial: 'cobble',
-    roadKind: 'cobble',
-    props: [
-      { x: 10, kind: 'townhouse', flipX: true, scale: 0.96 },
-      { x: 29, kind: 'townhouse', flipX: false, scale: 1.0 },
-      { x: 56, kind: 'gazebo', scale: 1.02 },
-      { x: 96, kind: 'townhouse', flipX: true, scale: 0.98 },
+    ambientLights: [
+      { x: 6.5, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 25.5, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 48.0, y: 3.8, tone: 'amber', radius: 11.0 },
+      { x: 74.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 91.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 108.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 132.5, y: 3.4, tone: 'amber', radius: 11.5 },
+      { x: 150.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 165.5, y: 4.7, tone: 'amber', radius: 9.5 },
     ],
-    trees: [
-      { x: 21, scale: 0.98, layer: 'mid', flipX: true },
-      { x: 48, scale: 1.04, layer: 'street' },
-      { x: 67, scale: 1.08, layer: 'mid', flipX: true },
-      { x: 86, scale: 1.05, layer: 'street', flipX: true },
-    ],
-    lamps: [
-      { x: 8, kind: 'amber', layer: 'street' },
-      { x: 24, kind: 'amber', layer: 'street' },
-      { x: 37, kind: 'amber', layer: 'mid' },
-      { x: 46, kind: 'amber', layer: 'street' },
-      { x: 64, kind: 'amber', layer: 'street' },
-      { x: 80, kind: 'amber', layer: 'street' },
-      { x: 95, kind: 'amber', layer: 'mid' },
-      { x: 101, kind: 'amber', layer: 'street' },
-    ],
-    checkpoint: { id: 'booth_map1', stageId: 'map1_entry_plaza', order: 1, x: 18 },
+    checkpoint: {
+      id: 'cp_map1',
+      stageId: 'map1_entry_plaza',
+      order: 1,
+      x: 20.0,
+      fixture: 'lantern',
+      mountY: 0,
+    },
     portals: [
       {
-        id: 'm1_to_m2_pier',
+        // Moored Victorian steam-sailing ship baked directly onto the wooden dock (p13..p14)!
+        id: 'm1_to_m2_ship',
         fromStage: 'map1_entry_plaza',
         toStage: 'map2_harbor_pier',
-        x: 42,
-        targetX: 8,
-        actionKind: 'enter',
+        x: 132.5,
+        targetX: 11.5,
+        actionKind: 'sail',
         targetStageKey: 'map2_harbor_pier',
-        visual: 'gate_iron_arch',
-        scale: 0.96,
-        promptY: 5.8,
+        promptY: 3.6,
       },
       {
+        // Far-East Iron Arch Gate -> Map 3 Flooded Avenue
         id: 'm1_to_m3_east',
         fromStage: 'map1_entry_plaza',
         toStage: 'map3_flooded_avenue',
-        x: 104,
-        targetX: 9,
+        x: 172.0,
+        targetX: 11.5,
         actionKind: 'travel',
         targetStageKey: 'map3_flooded_avenue',
-        visual: 'gate_iron_arch',
-        scale: 1.02,
-        promptY: 6.1,
+        promptY: 5.5,
       },
     ],
   },
 
-  // MAP 2: Harbor Pier — Optional Side Stage (96m — Wet Timber Docks, Boss #2: Harbor Master @ x=62..88)
+  // MAP 2: Harbor Pier — Optional Side Stage (20 panels = 180m)
   map2_harbor_pier: {
     id: 'map2_harbor_pier',
     order: 2,
     actGroup: 'act1',
     mode: 'exterior',
-    xMin: 2,
-    xMax: 96,
-    spawnX: 8,
+    panelCount: 20,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 177.5,
+    spawnX: 11.5,
     acoustic: 'outdoor',
+    music: 'harbor_fog',
     lighting: 'overcast',
     weather: 'heavy_fog',
     floorMaterial: 'wood',
-    roadKind: 'wood_pier',
-    props: [
-      { x: 24, kind: 'harbor_warehouse', scale: 1.0 },
-      { x: 42, kind: 'fish_market_stall', scale: 0.94 },
-      { x: 56, kind: 'harbor_warehouse', flipX: true, scale: 0.95 },
-      { x: 88, kind: 'fish_market_stall', flipX: true, scale: 0.92 },
+    ambientLights: [
+      { x: 8.5, y: 3.4, tone: 'amber', radius: 11.0 },
+      { x: 22.0, y: 4.6, tone: 'amber', radius: 9.5 },
+      { x: 39.5, y: 4.6, tone: 'amber', radius: 9.5 },
+      { x: 58.5, y: 4.6, tone: 'amber', radius: 9.5 },
+      { x: 83.0, y: 4.6, tone: 'amber', radius: 9.5 },
+      { x: 106.0, y: 4.6, tone: 'amber', radius: 9.5 },
+      { x: 128.0, y: 4.6, tone: 'amber', radius: 9.5 },
+      { x: 150.0, y: 4.6, tone: 'amber', radius: 9.5 },
+      { x: 169.0, y: 4.6, tone: 'amber', radius: 9.5 },
     ],
-    trees: [],
-    lamps: [
-      { x: 10, kind: 'amber', layer: 'street' },
-      { x: 29, kind: 'amber', layer: 'street' },
-      { x: 47, kind: 'amber', layer: 'street' },
-      { x: 65, kind: 'amber', layer: 'street' },
-      { x: 82, kind: 'amber', layer: 'street' },
-      { x: 92, kind: 'amber', layer: 'mid' },
-    ],
-    checkpoint: { id: 'booth_map2', stageId: 'map2_harbor_pier', order: 2, x: 15 },
+    checkpoint: {
+      id: 'cp_map2',
+      stageId: 'map2_harbor_pier',
+      order: 2,
+      x: 19.0,
+      fixture: 'lantern',
+      mountY: 0,
+    },
     portals: [
       {
-        id: 'm2_to_m1_return',
+        // Return Moored Ship at Far-West Timber Dock (p00..p01)
+        id: 'm2_to_m1_ship',
         fromStage: 'map2_harbor_pier',
         toStage: 'map1_entry_plaza',
-        x: 6,
-        targetX: 42,
-        actionKind: 'exit',
+        x: 8.5,
+        targetX: 130.0,
+        actionKind: 'sail',
         targetStageKey: 'map1_entry_plaza',
-        visual: 'gate_iron_arch',
-        scale: 0.96,
-        promptY: 5.8,
+        promptY: 3.6,
       },
     ],
   },
 
-  // MAP 3: Flooded Avenue & Tenement District (124m — Tenement Entrance @ x=58, East Market Gate @ x=118)
+  // MAP 3: Flooded Avenue & Tenement District (22 panels = 198m)
   map3_flooded_avenue: {
     id: 'map3_flooded_avenue',
     order: 3,
     actGroup: 'act1',
     mode: 'exterior',
-    xMin: 2,
-    xMax: 124,
-    spawnX: 9,
+    panelCount: 22,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.0,
+    xMax: 196.0,
+    spawnX: 11.5,
     acoustic: 'outdoor',
+    music: 'exterior_rain',
     lighting: 'overcast',
     weather: 'storm_leaves',
     floorMaterial: 'cobble',
-    roadKind: 'cobble',
-    props: [
-      { x: 24, kind: 'townhouse', flipX: true, scale: 1.0 },
-      { x: 41, kind: 'townhouse', flipX: false, scale: 0.96 },
-      // Mariners' Tenement facade: oak doorway aligns dead-center at x = 58.0!
-      { x: 59.2, kind: 'townhouse', flipX: false, scale: 1.04 },
-      { x: 78, kind: 'gazebo', scale: 1.04 },
-      { x: 99, kind: 'townhouse', flipX: true, scale: 1.0 },
+    ambientLights: [
+      { x: 15.5, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 34.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 60.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 92.7, y: 3.2, tone: 'amber', radius: 10.5 },
+      { x: 120.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 146.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 162.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 184.0, y: 4.7, tone: 'amber', radius: 9.5 },
     ],
-    trees: [
-      { x: 33, scale: 1.02, layer: 'mid' },
-      { x: 69, scale: 1.06, layer: 'street' },
-      { x: 88, scale: 1.1, layer: 'street', flipX: true },
-      { x: 109, scale: 1.0, layer: 'mid', flipX: true },
-    ],
-    lamps: [
-      { x: 10, kind: 'amber', layer: 'street' },
-      { x: 28, kind: 'amber', layer: 'street' },
-      { x: 48, kind: 'amber', layer: 'street' },
-      { x: 66, kind: 'amber', layer: 'street' },
-      { x: 84, kind: 'amber', layer: 'street' },
-      { x: 104, kind: 'amber', layer: 'street' },
-      { x: 114, kind: 'amber', layer: 'mid' },
-    ],
-    checkpoint: { id: 'booth_map3', stageId: 'map3_flooded_avenue', order: 3, x: 16 },
+    checkpoint: {
+      id: 'cp_map3',
+      stageId: 'map3_flooded_avenue',
+      order: 3,
+      x: 20.5,
+      fixture: 'lantern',
+      mountY: 0,
+    },
     portals: [
       {
         id: 'm3_to_m1_west',
         fromStage: 'map3_flooded_avenue',
         toStage: 'map1_entry_plaza',
-        x: 6,
-        targetX: 102,
+        x: 7.5,
+        targetX: 169.0,
         actionKind: 'travel',
         targetStageKey: 'map1_entry_plaza',
-        visual: 'gate_iron_arch',
-        scale: 1.0,
-        promptY: 6.0,
+        promptY: 5.5,
       },
       {
+        // Mariners' Tenement baked arched oak doorway (p10)
         id: 'm3_to_m4_tenement',
         fromStage: 'map3_flooded_avenue',
         toStage: 'map4_mariners_tenement',
-        x: 58,
+        x: 92.7,
         targetX: 5.5,
         actionKind: 'enter',
         targetStageKey: 'map4_mariners_tenement',
-        visual: 'embedded_facade',
         promptY: 3.9,
       },
       {
         id: 'm3_to_m5_east',
         fromStage: 'map3_flooded_avenue',
         toStage: 'map5_fish_market',
-        x: 118,
-        targetX: 9,
+        x: 190.0,
+        targetX: 11.5,
         actionKind: 'travel',
         targetStageKey: 'map5_fish_market',
-        visual: 'gate_iron_arch',
-        scale: 1.02,
-        promptY: 6.1,
+        promptY: 5.5,
       },
     ],
   },
 
-  // MAP 4: Mariners' Tenement — Optional Windowed Interior (72m — Boss #3: Weeping Widow & Captain's Log @ x=38..64)
+  // MAP 4: Mariners' Tenement — Optional Windowed Interior (20 panels = 180m)
   map4_mariners_tenement: {
     id: 'map4_mariners_tenement',
     order: 4,
     actGroup: 'act1',
     mode: 'interior_hall',
-    xMin: 1.5,
-    xMax: 72,
+    panelCount: 20,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 1.4,
+    xMax: 178.0,
     spawnX: 5.5,
     acoustic: 'indoor_windowed',
+    music: 'tenement',
     lighting: 'overcast',
     weather: 'storm_leaves',
     floorMaterial: 'wood',
-    hallWestEntryArt: 'tenementInteriorBg',
-    hallBayArt: 'tenementBayBg',
     windowRainStyle: 'tenement_mullion',
-    interiorLights: [
-      { x: 15.6, y: 2.3, tone: 'amber', radius: 9.5 },
-      { x: 34.0, y: 2.3, tone: 'amber', radius: 9.5 },
-      { x: 56.0, y: 2.3, tone: 'amber', radius: 9.5 },
+    ambientLights: [
+      { x: 14.0, y: 2.3, tone: 'amber', radius: 9.5 },
+      { x: 42.0, y: 2.3, tone: 'amber', radius: 9.5 },
+      { x: 74.0, y: 2.3, tone: 'amber', radius: 9.5 },
+      { x: 108.0, y: 2.3, tone: 'amber', radius: 9.5 },
+      { x: 142.0, y: 2.3, tone: 'amber', radius: 9.5 },
+      { x: 168.0, y: 2.3, tone: 'amber', radius: 9.5 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map4', stageId: 'map4_mariners_tenement', order: 4, x: 11.5 },
+    checkpoint: {
+      id: 'cp_map4',
+      stageId: 'map4_mariners_tenement',
+      order: 4,
+      x: 13.5,
+      fixture: 'candelabra',
+      mountY: 0,
+    },
     portals: [
       {
+        // Painted wooden exit door on p00
         id: 'm4_to_m3_exit',
         fromStage: 'map4_mariners_tenement',
         toStage: 'map3_flooded_avenue',
-        // Painted oak door in tenement_interior_bg.webp (24m wide) sits at normalized x = 0.105 -> 2.52m!
-        x: 2.55,
-        targetX: 58,
+        x: 1.9,
+        targetX: 92.7,
         actionKind: 'exit',
         targetStageKey: 'map3_flooded_avenue',
-        visual: 'embedded_facade',
         promptY: 4.1,
       },
     ],
   },
 
-  // MAP 5: Sunken Fish Market & Reverse-Drain Plaza (118m — Reverse Drains, Boss #4: Goblin Shark & Music Box @ x=62..100)
+  // MAP 5: Sunken Fish Market & Reverse-Drain Plaza (22 panels = 198m)
   map5_fish_market: {
     id: 'map5_fish_market',
     order: 5,
     actGroup: 'act1',
     mode: 'exterior',
-    xMin: 2,
-    xMax: 118,
-    spawnX: 9,
+    panelCount: 22,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.0,
+    xMax: 196.0,
+    spawnX: 11.5,
     acoustic: 'outdoor',
+    music: 'exterior_rain',
     lighting: 'twilight',
     weather: 'storm_leaves',
     floorMaterial: 'cobble',
-    roadKind: 'cobble',
-    reverseDrainXs: [38, 56, 86, 100],
-    props: [
-      { x: 24, kind: 'fish_market_stall', scale: 1.02 },
-      { x: 38, kind: 'aqueduct_bay', scale: 1.0 },
-      { x: 56, kind: 'aqueduct_bay', flipX: true, scale: 1.0 },
-      { x: 70, kind: 'fish_market_stall', flipX: true, scale: 0.98 },
-      { x: 86, kind: 'aqueduct_bay', scale: 1.0 },
-      { x: 100, kind: 'aqueduct_bay', flipX: true, scale: 1.0 },
+    ambientLights: [
+      { x: 15.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 36.0, y: 4.7, tone: 'emerald', radius: 9.5 },
+      { x: 54.0, y: 4.7, tone: 'emerald', radius: 9.5 },
+      { x: 70.0, y: 4.7, tone: 'emerald', radius: 9.5 },
+      { x: 91.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 111.0, y: 4.7, tone: 'emerald', radius: 9.5 },
+      { x: 129.0, y: 4.7, tone: 'emerald', radius: 9.5 },
+      { x: 147.0, y: 4.7, tone: 'emerald', radius: 9.5 },
+      { x: 166.0, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 183.0, y: 4.7, tone: 'amber', radius: 9.5 },
     ],
-    trees: [
-      { x: 31, scale: 0.96, layer: 'mid' },
-      { x: 78, scale: 1.02, layer: 'mid', flipX: true },
-    ],
-    lamps: [
-      { x: 11, kind: 'amber', layer: 'street' },
-      { x: 30, kind: 'emerald', layer: 'street' },
-      { x: 47, kind: 'emerald', layer: 'street' },
-      { x: 64, kind: 'emerald', layer: 'street' },
-      { x: 80, kind: 'emerald', layer: 'street' },
-      { x: 94, kind: 'emerald', layer: 'street' },
-      { x: 108, kind: 'amber', layer: 'street' },
-    ],
-    checkpoint: { id: 'booth_map5', stageId: 'map5_fish_market', order: 5, x: 16 },
+    checkpoint: {
+      id: 'cp_map5',
+      stageId: 'map5_fish_market',
+      order: 5,
+      x: 20.5,
+      fixture: 'lantern',
+      mountY: 0,
+    },
     portals: [
       {
         id: 'm5_to_m3_west',
         fromStage: 'map5_fish_market',
         toStage: 'map3_flooded_avenue',
-        x: 6,
-        targetX: 116,
+        x: 7.5,
+        targetX: 186.5,
         actionKind: 'travel',
         targetStageKey: 'map3_flooded_avenue',
-        visual: 'gate_iron_arch',
-        scale: 1.0,
-        promptY: 6.0,
+        promptY: 5.5,
       },
       {
         id: 'm5_to_m6_east',
         fromStage: 'map5_fish_market',
         toStage: 'map6_cathedral_steps',
-        x: 112,
-        targetX: 9,
+        x: 190.0,
+        targetX: 11.5,
         actionKind: 'ascend',
         targetStageKey: 'map6_cathedral_steps',
-        visual: 'gate_iron_arch',
-        scale: 1.04,
-        promptY: 6.2,
+        promptY: 5.6,
       },
     ],
   },
 
-  // MAP 6: Cathedral Grand Steps (110m — Boss #8: Abyssal Bishop @ x=44..74, Sanctum Cathedral Oak Doors @ x=90)
+  // MAP 6: Cathedral Grand Steps (22 panels = 198m)
   map6_cathedral_steps: {
     id: 'map6_cathedral_steps',
     order: 6,
     actGroup: 'act1',
     mode: 'exterior',
-    xMin: 2,
-    xMax: 110,
-    spawnX: 9,
+    panelCount: 22,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.0,
+    xMax: 196.0,
+    spawnX: 11.5,
     acoustic: 'outdoor',
+    music: 'exterior_rain',
     lighting: 'fullmoon',
     weather: 'tempest',
     floorMaterial: 'cobble',
-    roadKind: 'cobble',
-    props: [
-      { x: 26, kind: 'brazier_pillar', scale: 1.0 },
-      { x: 42, kind: 'brazier_pillar', scale: 1.05 },
-      { x: 58, kind: 'brazier_pillar', scale: 1.05 },
-      { x: 74, kind: 'brazier_pillar', scale: 1.08 },
-      // Towering Sanctum Cathedral facade with warm yellow stained-glass windows & oak doors centered at x = 90!
-      { x: 90, kind: 'cathedral', scale: 1.0 },
+    ambientLights: [
+      { x: 14.5, y: 4.7, tone: 'amber', radius: 9.5 },
+      { x: 34.0, y: 4.7, tone: 'amber', radius: 10.0 },
+      { x: 68.0, y: 4.8, tone: 'amber', radius: 10.0 },
+      { x: 94.0, y: 4.9, tone: 'amber', radius: 10.0 },
+      { x: 124.0, y: 4.9, tone: 'amber', radius: 10.0 },
+      { x: 154.0, y: 5.0, tone: 'amber', radius: 10.5 },
+      { x: 173.0, y: 4.4, tone: 'amber', radius: 12.0 },
+      { x: 187.0, y: 4.4, tone: 'amber', radius: 12.0 },
     ],
-    trees: [
-      { x: 20, scale: 1.08, layer: 'street' },
-      { x: 35, scale: 1.02, layer: 'mid', flipX: true },
-      { x: 67, scale: 1.12, layer: 'mid' },
-      { x: 105, scale: 1.1, layer: 'street', flipX: true },
-    ],
-    lamps: [
-      { x: 12, kind: 'amber', layer: 'street' },
-      { x: 33, kind: 'amber', layer: 'mid' },
-      { x: 50, kind: 'amber', layer: 'mid' },
-      { x: 77, kind: 'amber', layer: 'street' },
-      { x: 103, kind: 'amber', layer: 'street' },
-    ],
-    checkpoint: { id: 'booth_map6', stageId: 'map6_cathedral_steps', order: 6, x: 16 },
+    checkpoint: {
+      id: 'cp_map6',
+      stageId: 'map6_cathedral_steps',
+      order: 6,
+      x: 20.5,
+      fixture: 'lantern',
+      mountY: 0,
+    },
     portals: [
       {
         id: 'm6_to_m5_west',
         fromStage: 'map6_cathedral_steps',
         toStage: 'map5_fish_market',
-        x: 6,
-        targetX: 110,
+        x: 7.5,
+        targetX: 186.5,
         actionKind: 'descend',
         targetStageKey: 'map5_fish_market',
-        visual: 'gate_iron_arch',
-        scale: 1.0,
-        promptY: 6.0,
+        promptY: 5.5,
       },
       {
+        // Towering Sanctum Cathedral Carved Oak Double Doors baked dead-center @ x = 180.0m!
         id: 'm6_to_m7_cathedral',
         fromStage: 'map6_cathedral_steps',
         toStage: 'map7_cathedral_nave',
-        x: 90,
-        targetX: 9,
+        x: 180.0,
+        targetX: 8.0,
         actionKind: 'enter',
         targetStageKey: 'map7_cathedral_nave',
-        visual: 'embedded_facade',
         promptY: 4.5,
       },
     ],
@@ -398,348 +399,369 @@ export const STAGES: Record<StageId, StageDef> = {
   // SANCTUM CATHEDRAL INTERIOR — CENTRAL HUB & UPPER WINGS
   // ===========================================================================
 
-  // MAP 7: Cathedral Main Nave — Grand Central Hub (132m — Warm Yellow Stained Glass, ALL 5 Cathedral Portals!)
+  // MAP 7: Cathedral Main Nave — Grand Central Hub (24 panels = 216m)
   map7_cathedral_nave: {
     id: 'map7_cathedral_nave',
     order: 7,
     actGroup: 'cathedral',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 132,
-    spawnX: 9,
+    panelCount: 24,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 1.8,
+    xMax: 214.0,
+    spawnX: 8.0,
     acoustic: 'indoor_windowed',
+    music: 'cathedral_sacred',
     lighting: 'overcast',
     weather: 'storm_leaves',
     floorMaterial: 'wood',
-    hallWestEntryArt: 'cathedralNaveBg',
-    hallBayArt: 'cathedralNaveBay',
     windowRainStyle: 'cathedral_amber',
-    interiorLights: [
-      { x: 12.0, y: 5.2, tone: 'amber', radius: 10 },
-      { x: 30.0, y: 5.2, tone: 'amber', radius: 10 },
-      { x: 54.0, y: 5.2, tone: 'amber', radius: 10 },
-      { x: 78.0, y: 5.2, tone: 'amber', radius: 10 },
-      { x: 102.0, y: 5.2, tone: 'amber', radius: 10 },
-      { x: 122.0, y: 5.2, tone: 'amber', radius: 10 },
+    ambientLights: [
+      { x: 14.0, y: 5.2, tone: 'amber', radius: 11.5 },
+      { x: 38.0, y: 5.2, tone: 'amber', radius: 11.5 },
+      { x: 66.0, y: 5.2, tone: 'amber', radius: 11.5 },
+      { x: 92.0, y: 5.2, tone: 'amber', radius: 11.5 },
+      { x: 124.0, y: 5.2, tone: 'amber', radius: 11.5 },
+      { x: 162.0, y: 5.2, tone: 'amber', radius: 11.5 },
+      { x: 188.0, y: 5.2, tone: 'amber', radius: 11.5 },
+      { x: 207.0, y: 4.5, tone: 'amber', radius: 12.0 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map7', stageId: 'map7_cathedral_nave', order: 7, x: 18 },
+    checkpoint: {
+      id: 'cp_map7',
+      stageId: 'map7_cathedral_nave',
+      order: 7,
+      x: 18.0,
+      fixture: 'candelabra',
+      mountY: 0,
+    },
     portals: [
       {
-        // Far-West Oak Door: painted oak door in cathedral_nave_bg.webp (24m wide) sits at 0.222 -> x = 5.33m!
+        // Far-West Oak Exit Door baked on p00 @ x = 2.7m
         id: 'm7_to_m6_west',
         fromStage: 'map7_cathedral_nave',
         toStage: 'map6_cathedral_steps',
-        x: 5.33,
-        targetX: 90,
+        x: 2.7,
+        targetX: 180.0,
         actionKind: 'exit',
         targetStageKey: 'map6_cathedral_steps',
-        visual: 'embedded_facade',
         promptY: 4.5,
       },
       {
-        // West-Center Spiral Stair Door -> Map 8 Rusted Bell Tower (strictly inside Cathedral!)
+        // West-Center Spiral Stair Door baked inside solid masonry arch bay @ x = 54.0m (STRICTLY INSIDE CATHEDRAL!)
         id: 'm7_to_m8_belltower',
         fromStage: 'map7_cathedral_nave',
         toStage: 'map8_bell_tower',
-        x: 34,
-        targetX: 8,
+        x: 54.0,
+        targetX: 11.5,
         actionKind: 'ascend',
         targetStageKey: 'map8_bell_tower',
-        visual: 'door_spiral_tower',
-        scale: 0.96,
-        promptY: 5.8,
+        promptY: 5.4,
       },
       {
-        // Center-Right Stone Basement Stairwell -> Map 10 B1 Inverted Cistern (strictly inside Cathedral!)
+        // Center-Right Stone Basement Stairwell baked inside solid masonry arch bay @ x = 108.0m (STRICTLY INSIDE CATHEDRAL!)
         id: 'm7_to_m10_basement',
         fromStage: 'map7_cathedral_nave',
         toStage: 'map10_b1_cistern',
-        x: 62,
-        targetX: 9,
+        x: 108.0,
+        targetX: 11.5,
         actionKind: 'descend',
         targetStageKey: 'map10_b1_cistern',
-        visual: 'stairwell_basement',
-        scale: 0.98,
-        promptY: 5.5,
+        promptY: 5.4,
+        isHatch: true,
       },
       {
-        // East-Side Iron Door -> Map 9 Crimson Reliquary (optional windowless interior)
+        // East-Side Crimson Iron Door baked inside solid masonry arch bay @ x = 146.4m
         id: 'm7_to_m9_reliquary',
         fromStage: 'map7_cathedral_nave',
         toStage: 'map9_crimson_reliquary',
-        x: 84,
-        targetX: 8,
+        x: 146.4,
+        targetX: 11.5,
         actionKind: 'enter',
         targetStageKey: 'map9_crimson_reliquary',
-        visual: 'door_iron_reliquary',
-        scale: 0.98,
-        promptY: 5.8,
+        promptY: 5.4,
       },
       {
-        // East Nave Hall (Boss #9 Choir of Silent Bells @ x=92..116) -> East Ascending Arch to Map 13 High Altar!
+        // Far-East Grand Ascending Arch baked inside masonry steps bay @ x = 207.0m -> High Altar
         id: 'm7_to_m13_altar',
         fromStage: 'map7_cathedral_nave',
         toStage: 'map13_high_altar',
-        x: 124,
-        targetX: 9,
+        x: 207.0,
+        targetX: 11.5,
         actionKind: 'ascend',
         targetStageKey: 'map13_high_altar',
-        visual: 'arch_east_altar',
-        scale: 1.02,
-        promptY: 6.2,
+        promptY: 5.8,
       },
     ],
   },
 
-  // MAP 8: Rusted Bell Tower — Upper Interior (76m — Muffled Rain + Bronze Bell Pulse, Sister Serena Alcove @ x=64)
+  // MAP 8: Rusted Bell Tower — Upper Interior (20 panels = 180m)
   map8_bell_tower: {
     id: 'map8_bell_tower',
     order: 8,
     actGroup: 'cathedral',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 76,
-    spawnX: 8,
+    panelCount: 20,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 177.5,
+    spawnX: 11.5,
     acoustic: 'indoor_windowed',
+    music: 'cathedral_sacred',
     lighting: 'twilight',
     weather: 'storm_leaves',
     floorMaterial: 'wood',
-    hallBayArt: 'belfryWingBg',
-    // Unique colossal green-bronze fogbell centerpiece sits in heart of the belfry (x=24..48m)!
-    hallCenterArt: 'bellTowerBelfryBg',
-    hallCenterStartX: 26,
-    hallCenterWidth: 24,
     windowRainStyle: 'belfry_storm',
-    interiorLights: [
-      { x: 10, y: 4.0, tone: 'amber', radius: 8.5 },
-      { x: 32, y: 3.4, tone: 'amber', radius: 9.0 },
-      { x: 44, y: 3.4, tone: 'amber', radius: 9.0 },
-      { x: 64, y: 3.8, tone: 'amber', radius: 8.5 },
+    ambientLights: [
+      { x: 16.0, y: 3.8, tone: 'amber', radius: 9.5 },
+      { x: 52.0, y: 3.8, tone: 'amber', radius: 9.5 },
+      { x: 90.0, y: 3.8, tone: 'amber', radius: 10.5 },
+      { x: 128.0, y: 3.8, tone: 'amber', radius: 9.5 },
+      { x: 162.0, y: 3.8, tone: 'amber', radius: 9.5 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map8', stageId: 'map8_bell_tower', order: 8, x: 16 },
+    checkpoint: {
+      id: 'cp_map8',
+      stageId: 'map8_bell_tower',
+      order: 8,
+      x: 20.5,
+      fixture: 'candelabra',
+      mountY: 0,
+    },
     portals: [
       {
+        // Baked Spiral Stair Door @ x = 7.9m -> Map 7 Cathedral Nave
         id: 'm8_to_m7_descend',
         fromStage: 'map8_bell_tower',
         toStage: 'map7_cathedral_nave',
-        x: 6.5,
-        targetX: 34,
+        x: 7.9,
+        targetX: 54.0,
         actionKind: 'descend',
         targetStageKey: 'map7_cathedral_nave',
-        visual: 'door_spiral_tower',
-        scale: 0.94,
-        promptY: 5.7,
+        promptY: 5.4,
       },
     ],
   },
 
-  // MAP 9: Crimson Reliquary — Optional Windowless Interior (82m — 0% Rain, Boss #10: Saint Vane @ x=38..68)
+  // MAP 9: Crimson Reliquary — Optional Windowless Sacred Room (20 panels = 180m, 0% Rain!)
   map9_crimson_reliquary: {
     id: 'map9_crimson_reliquary',
     order: 9,
     actGroup: 'cathedral',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 82,
-    spawnX: 8,
-    acoustic: 'underground', // 0% rain visuals & 0% rain audio!
+    panelCount: 20,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 177.5,
+    spawnX: 11.5,
+    acoustic: 'underground', // Strictly 0% rain visuals & 0% rain audio!
+    music: 'reliquary_sacred',
     lighting: 'twilight',
     weather: 'drizzle',
     floorMaterial: 'marble',
-    hallBayArt: 'crimsonReliquaryBg',
     windowRainStyle: 'none',
-    interiorLights: [
-      { x: 14, y: 6.2, tone: 'crimson', radius: 9.5 },
-      { x: 36, y: 6.2, tone: 'amber', radius: 9.5 },
-      { x: 58, y: 6.2, tone: 'crimson', radius: 9.5 },
-      { x: 74, y: 5.5, tone: 'amber', radius: 8.5 },
+    ambientLights: [
+      { x: 24.0, y: 5.5, tone: 'crimson', radius: 10.5 },
+      { x: 58.0, y: 5.5, tone: 'amber', radius: 10.5 },
+      { x: 94.0, y: 5.5, tone: 'crimson', radius: 10.5 },
+      { x: 130.0, y: 5.5, tone: 'amber', radius: 10.5 },
+      { x: 162.0, y: 5.5, tone: 'crimson', radius: 10.5 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map9', stageId: 'map9_crimson_reliquary', order: 9, x: 16 },
+    checkpoint: {
+      id: 'cp_map9',
+      stageId: 'map9_crimson_reliquary',
+      order: 9,
+      x: 20.5,
+      fixture: 'candelabra',
+      mountY: 0,
+    },
     portals: [
       {
+        // Baked Crimson Iron Double Door @ x = 7.9m -> Map 7 Cathedral Nave
         id: 'm9_to_m7_exit',
         fromStage: 'map9_crimson_reliquary',
         toStage: 'map7_cathedral_nave',
-        x: 6.5,
-        targetX: 84,
+        x: 7.9,
+        targetX: 146.4,
         actionKind: 'exit',
         targetStageKey: 'map7_cathedral_nave',
-        visual: 'door_iron_reliquary',
-        scale: 0.96,
-        promptY: 5.8,
+        promptY: 5.4,
       },
     ],
   },
 
   // ===========================================================================
-  // CATHEDRAL BASEMENT — UNDERGROUND COMPLEX (0% Rain Visuals & 0% Rain Audio!)
+  // CATHEDRAL BASEMENT — UNDERGROUND COMPLEX (Windowless: 0% Rain, Echoing Drips!)
   // ===========================================================================
 
-  // MAP 10: B1 Inverted Cistern (112m — Upward Drainpipes, Boss #5: Amalgam of the Rejected @ x=62..94)
+  // MAP 10: B1 Inverted Cistern (22 panels = 198m — Static Hand-Painted Waterfalls!)
   map10_b1_cistern: {
     id: 'map10_b1_cistern',
     order: 10,
     actGroup: 'basement',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 112,
-    spawnX: 9,
+    panelCount: 22,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 195.5,
+    spawnX: 11.5,
     acoustic: 'underground',
+    music: 'sewer_drips',
     lighting: 'overcast',
     weather: 'drizzle',
     floorMaterial: 'stone',
-    hallBayArt: 'b1CisternBg',
     windowRainStyle: 'none',
-    reverseDrainXs: [16, 40, 64, 88],
-    interiorLights: [
-      { x: 18, y: 4.8, tone: 'emerald', radius: 9.0 },
-      { x: 44, y: 4.8, tone: 'emerald', radius: 9.0 },
-      { x: 72, y: 4.8, tone: 'emerald', radius: 9.0 },
-      { x: 98, y: 4.8, tone: 'amber', radius: 9.0 },
+    ambientLights: [
+      { x: 26.0, y: 4.5, tone: 'emerald', radius: 10.0 },
+      { x: 64.0, y: 4.5, tone: 'emerald', radius: 10.0 },
+      { x: 104.0, y: 4.5, tone: 'emerald', radius: 10.0 },
+      { x: 144.0, y: 4.5, tone: 'emerald', radius: 10.0 },
+      { x: 180.0, y: 4.5, tone: 'amber', radius: 10.0 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map10', stageId: 'map10_b1_cistern', order: 10, x: 17 },
+    checkpoint: {
+      id: 'cp_map10',
+      stageId: 'map10_b1_cistern',
+      order: 10,
+      x: 20.5,
+      fixture: 'sconce',
+      mountY: 2.1,
+    },
     portals: [
       {
         id: 'm10_to_m7_up',
         fromStage: 'map10_b1_cistern',
         toStage: 'map7_cathedral_nave',
-        x: 7,
-        targetX: 62,
+        x: 7.9,
+        targetX: 108.0,
         actionKind: 'ascend',
         targetStageKey: 'map7_cathedral_nave',
-        visual: 'stairwell_basement',
-        scale: 0.98,
-        promptY: 5.5,
+        promptY: 5.3,
+        isHatch: true,
       },
       {
         id: 'm10_to_m11_down',
         fromStage: 'map10_b1_cistern',
         toStage: 'map11_b2_labs',
-        x: 105,
-        targetX: 9,
+        x: 189.0,
+        targetX: 11.5,
         actionKind: 'descend',
         targetStageKey: 'map11_b2_labs',
-        visual: 'stairwell_basement',
-        scale: 0.98,
-        promptY: 5.5,
+        promptY: 5.3,
+        isHatch: true,
       },
     ],
   },
 
-  // MAP 11: B2 Distillation & Experimentation Labs (118m — Boss #6: Malakor & Elixir @ x=62..96)
+  // MAP 11: B2 Distillation & Experimentation Labs (22 panels = 198m)
   map11_b2_labs: {
     id: 'map11_b2_labs',
     order: 11,
     actGroup: 'basement',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 118,
-    spawnX: 9,
+    panelCount: 22,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 195.5,
+    spawnX: 11.5,
     acoustic: 'underground',
+    music: 'sewer_drips',
     lighting: 'twilight',
     weather: 'drizzle',
     floorMaterial: 'stone',
-    hallBayArt: 'alchemicalLabBay',
     windowRainStyle: 'none',
-    interiorLights: [
-      { x: 20, y: 3.8, tone: 'emerald', radius: 9.5 },
-      { x: 46, y: 3.8, tone: 'crimson', radius: 9.5 },
-      { x: 74, y: 3.8, tone: 'emerald', radius: 9.5 },
-      { x: 96, y: 3.8, tone: 'crimson', radius: 9.5 },
+    ambientLights: [
+      { x: 28.0, y: 3.8, tone: 'emerald', radius: 10.5 },
+      { x: 66.0, y: 3.8, tone: 'crimson', radius: 10.5 },
+      { x: 106.0, y: 3.8, tone: 'emerald', radius: 10.5 },
+      { x: 146.0, y: 3.8, tone: 'crimson', radius: 10.5 },
+      { x: 180.0, y: 3.8, tone: 'emerald', radius: 10.0 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map11', stageId: 'map11_b2_labs', order: 11, x: 17 },
+    checkpoint: {
+      id: 'cp_map11',
+      stageId: 'map11_b2_labs',
+      order: 11,
+      x: 20.5,
+      fixture: 'sconce',
+      mountY: 2.1,
+    },
     portals: [
       {
         id: 'm11_to_m10_up',
         fromStage: 'map11_b2_labs',
         toStage: 'map10_b1_cistern',
-        x: 7,
-        targetX: 103,
+        x: 7.9,
+        targetX: 185.5,
         actionKind: 'ascend',
         targetStageKey: 'map10_b1_cistern',
-        visual: 'stairwell_basement',
-        scale: 0.98,
-        promptY: 5.5,
+        promptY: 5.3,
+        isHatch: true,
       },
       {
         id: 'm11_to_m12_down',
         fromStage: 'map11_b2_labs',
         toStage: 'map12_b3_vault',
-        x: 111,
-        targetX: 9,
+        x: 189.0,
+        targetX: 11.5,
         actionKind: 'descend',
         targetStageKey: 'map12_b3_vault',
-        visual: 'stairwell_basement',
-        scale: 0.98,
-        promptY: 5.5,
+        promptY: 5.3,
+        isHatch: true,
       },
     ],
   },
 
-  // MAP 12: B3 Ten-Month Incubation Vault (114m — Boss #7: Ten-Month Twins @ x=52..88 + Shortcut to Nave!)
+  // MAP 12: B3 Ten-Month Incubation Vault (22 panels = 198m)
   map12_b3_vault: {
     id: 'map12_b3_vault',
     order: 12,
     actGroup: 'basement',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 114,
-    spawnX: 9,
+    panelCount: 22,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 195.5,
+    spawnX: 11.5,
     acoustic: 'underground',
+    music: 'sewer_drips',
     lighting: 'twilight',
     weather: 'drizzle',
     floorMaterial: 'stone',
-    hallBayArt: 'b3IncubationVaultBg',
     windowRainStyle: 'none',
-    interiorLights: [
-      { x: 18, y: 4.0, tone: 'amber', radius: 9.5 },
-      { x: 42, y: 4.0, tone: 'crimson', radius: 9.5 },
-      { x: 66, y: 4.0, tone: 'amber', radius: 9.5 },
-      { x: 90, y: 4.0, tone: 'crimson', radius: 9.5 },
+    ambientLights: [
+      { x: 26.0, y: 4.0, tone: 'amber', radius: 10.5 },
+      { x: 64.0, y: 4.0, tone: 'crimson', radius: 10.5 },
+      { x: 104.0, y: 4.0, tone: 'amber', radius: 10.5 },
+      { x: 144.0, y: 4.0, tone: 'crimson', radius: 10.5 },
+      { x: 180.0, y: 4.0, tone: 'amber', radius: 10.0 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map12', stageId: 'map12_b3_vault', order: 12, x: 17 },
+    checkpoint: {
+      id: 'cp_map12',
+      stageId: 'map12_b3_vault',
+      order: 12,
+      x: 20.5,
+      fixture: 'sconce',
+      mountY: 2.1,
+    },
     portals: [
       {
         id: 'm12_to_m11_up',
         fromStage: 'map12_b3_vault',
         toStage: 'map11_b2_labs',
-        x: 7,
-        targetX: 109,
+        x: 7.9,
+        targetX: 185.5,
         actionKind: 'ascend',
         targetStageKey: 'map11_b2_labs',
-        visual: 'stairwell_basement',
-        scale: 0.98,
-        promptY: 5.5,
+        promptY: 5.3,
+        isHatch: true,
       },
       {
         id: 'm12_shortcut_m7',
         fromStage: 'map12_b3_vault',
         toStage: 'map7_cathedral_nave',
-        x: 107,
-        targetX: 62,
+        x: 189.0,
+        targetX: 108.0,
         actionKind: 'ascend',
         targetStageKey: 'map7_cathedral_nave',
-        visual: 'stairwell_basement',
-        scale: 1.0,
-        promptY: 5.6,
+        promptY: 5.4,
+        isHatch: true,
       },
     ],
   },
@@ -748,123 +770,126 @@ export const STAGES: Record<StageId, StageDef> = {
   // SUMMIT & DEEPEST SUB-LEVEL
   // ===========================================================================
 
-  // MAP 13: High Altar — Open Shattered Roof Tempest (104m — Boss #11: Sea-Abyss Pontiff @ x=46..80)
+  // MAP 13: High Altar — Open Shattered Roof Tempest (20 panels = 180m)
   map13_high_altar: {
     id: 'map13_high_altar',
     order: 13,
     actGroup: 'summit',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 104,
-    spawnX: 9,
-    acoustic: 'outdoor', // Shattered roof open to heavy tempest storm rain & full outdoor rain audio!
+    panelCount: 20,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 177.5,
+    spawnX: 11.5,
+    acoustic: 'outdoor', // Shattered roof open to heavy tempest storm rain & outdoor storm audio!
+    music: 'cathedral_sacred',
     lighting: 'fullmoon',
     weather: 'tempest',
     floorMaterial: 'marble',
-    hallBayArt: 'highAltarWingBg',
-    // Unique shattered rose-window & Pontiff Throne dais centerpiece at x=47..77m (feathered edges!)
-    hallCenterArt: 'highAltarBg',
-    hallCenterStartX: 47,
-    hallCenterWidth: 30,
     windowRainStyle: 'none',
-    interiorLights: [
-      { x: 16, y: 4.5, tone: 'amber', radius: 9.0 },
-      { x: 38, y: 4.5, tone: 'amber', radius: 9.0 },
-      { x: 56, y: 3.4, tone: 'amber', radius: 10.5 },
-      { x: 68, y: 3.4, tone: 'amber', radius: 10.5 },
-      { x: 88, y: 4.5, tone: 'amber', radius: 9.0 },
+    ambientLights: [
+      { x: 24.0, y: 4.5, tone: 'amber', radius: 10.0 },
+      { x: 64.0, y: 4.5, tone: 'amber', radius: 10.0 },
+      { x: 108.0, y: 3.6, tone: 'amber', radius: 12.0 },
+      { x: 124.0, y: 3.6, tone: 'amber', radius: 12.0 },
+      { x: 158.0, y: 4.5, tone: 'amber', radius: 10.0 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map13', stageId: 'map13_high_altar', order: 13, x: 17 },
+    checkpoint: {
+      id: 'cp_map13',
+      stageId: 'map13_high_altar',
+      order: 13,
+      x: 20.5,
+      fixture: 'candelabra',
+      mountY: 0,
+    },
     portals: [
       {
         id: 'm13_to_m7_descend',
         fromStage: 'map13_high_altar',
         toStage: 'map7_cathedral_nave',
-        x: 7,
-        targetX: 122,
+        x: 7.9,
+        targetX: 204.0,
         actionKind: 'descend',
         targetStageKey: 'map7_cathedral_nave',
-        visual: 'arch_east_altar',
-        scale: 1.0,
-        promptY: 6.1,
+        promptY: 5.6,
       },
       {
+        // Halo-Free Baked Altar Water Sluice @ x = 171.0m -> Map 14 B4 Abyssal Reservoir
         id: 'm13_to_m14_sluice',
         fromStage: 'map13_high_altar',
         toStage: 'map14_b4_reservoir',
-        x: 96,
-        targetX: 9,
+        x: 171.0,
+        targetX: 11.5,
         actionKind: 'descend',
         targetStageKey: 'map14_b4_reservoir',
-        visual: 'sluice_altar_gate',
-        scale: 1.0,
-        promptY: 5.5,
+        promptY: 5.3,
+        isHatch: true,
       },
     ],
   },
 
-  // MAP 14: B4 Abyssal Reservoir — Final Sub-Level (116m — Colossal Chained Old God & Boss #12 Arena @ x=70..108)
+  // MAP 14: B4 Abyssal Reservoir — Final Sub-Level (20 panels = 180m, 100% EMPTY CHAMBER!)
   map14_b4_reservoir: {
     id: 'map14_b4_reservoir',
     order: 14,
     actGroup: 'summit',
     mode: 'interior_hall',
-    xMin: 2,
-    xMax: 116,
-    spawnX: 9,
-    acoustic: 'underground', // 0% rain visuals & audio — cavernous drips & echoes only!
+    panelCount: 20,
+    panelWorldW: PANEL_WORLD_W,
+    xMin: 2.5,
+    xMax: 177.5,
+    spawnX: 11.5,
+    acoustic: 'underground', // 0% rain visuals & 0% rain audio — echoing drips + deep abyssal rumble!
+    music: 'abyssal_cavern',
     lighting: 'fullmoon',
     weather: 'heavy_fog',
     floorMaterial: 'stone',
-    hallBayArt: 'abyssalWingBg',
-    // Unique colossal shackled Old God fills the entire grand eastern cavern sanctum (x=80..118m)!
-    hallCenterArt: 'b4AbyssalReservoirBg',
-    hallCenterStartX: 80,
-    hallCenterWidth: 38,
     windowRainStyle: 'none',
-    interiorLights: [
-      { x: 24, y: 4.5, tone: 'emerald', radius: 9.5 },
-      { x: 54, y: 4.5, tone: 'emerald', radius: 9.5 },
-      { x: 93, y: 5.2, tone: 'amber', radius: 13.0 },
+    ambientLights: [
+      { x: 32.0, y: 4.5, tone: 'emerald', radius: 10.5 },
+      { x: 76.0, y: 4.5, tone: 'emerald', radius: 10.5 },
+      { x: 120.0, y: 4.5, tone: 'emerald', radius: 10.5 },
+      { x: 158.0, y: 4.5, tone: 'emerald', radius: 10.5 },
     ],
-    props: [],
-    trees: [],
-    lamps: [],
-    checkpoint: { id: 'booth_map14', stageId: 'map14_b4_reservoir', order: 14, x: 17 },
+    checkpoint: {
+      id: 'cp_map14',
+      stageId: 'map14_b4_reservoir',
+      order: 14,
+      x: 20.5,
+      fixture: 'sconce',
+      mountY: 2.1,
+    },
     portals: [
       {
+        // Halo-Free Baked Abyssal Water Sluice @ x = 7.9m -> Map 13 High Altar
         id: 'm14_to_m13_ascend',
         fromStage: 'map14_b4_reservoir',
         toStage: 'map13_high_altar',
-        x: 7,
-        targetX: 94,
+        x: 7.9,
+        targetX: 168.0,
         actionKind: 'ascend',
         targetStageKey: 'map13_high_altar',
-        visual: 'sluice_altar_gate',
-        scale: 1.0,
-        promptY: 5.5,
+        promptY: 5.3,
+        isHatch: true,
       },
     ],
   },
 };
 
-export const ALL_CHECKPOINTS: CheckpointBoothDef[] = STAGE_ORDER.map((id) => STAGES[id].checkpoint);
+export const ALL_CHECKPOINTS: EnvironmentalCheckpointDef[] = STAGE_ORDER.map((id) => STAGES[id].checkpoint);
 
 export function getStage(id: StageId): StageDef {
   return STAGES[id];
 }
 
-export function getCheckpointById(id: string): CheckpointBoothDef | null {
-  return ALL_CHECKPOINTS.find((b) => b.id === id) ?? null;
+export function getCheckpointById(id: string): EnvironmentalCheckpointDef | null {
+  return ALL_CHECKPOINTS.find((cp) => cp.id === id) ?? null;
 }
 
 export function findNearbyStagePortal(stageId: StageId, x: number): StagePortalDef | null {
   const stage = STAGES[stageId];
   let best: StagePortalDef | null = null;
-  let bestDist = 2.6;
+  let bestDist = 3.0;
   for (const p of stage.portals) {
     const dist = Math.abs(p.x - x);
     if (dist < bestDist) {
@@ -875,7 +900,7 @@ export function findNearbyStagePortal(stageId: StageId, x: number): StagePortalD
   return best;
 }
 
-export function findNearbyCheckpointBooth(stageId: StageId, x: number): CheckpointBoothDef | null {
-  const booth = STAGES[stageId].checkpoint;
-  return Math.abs(booth.x - x) < 2.35 ? booth : null;
+export function findNearbyCheckpoint(stageId: StageId, x: number): EnvironmentalCheckpointDef | null {
+  const cp = STAGES[stageId].checkpoint;
+  return Math.abs(cp.x - x) < 2.25 ? cp : null;
 }

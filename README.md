@@ -1,58 +1,34 @@
 # Fogbell Town — Elegy of the Deep (`雾钟镇：深渊挽歌`)
 
-A **2.5D Hand-Painted Gothic Soulslike Action-Adventure** inspired by *Hollow Knight: Silksong*, *Have a Nice Death*, and *Nine Sols (`九日`)* — built on a crisp **2x Retina Multi-Plane 2.5D Engine** with TypeScript, **14 expansive Hollow Knight-scale stages**, a **60 fps articulated Headless Gentleman cutout rig**, painterly transparent PNG slash VFX, **Black Victorian British Telephone Booth** checkpoints with Fast Travel, and a **Developer Mode (`F1` / `~`)**.
+A hand-painted **2.5D Gothic Soulslike Action-Adventure** built with TypeScript, HTML5 Canvas, and Web Audio API (Step 1 foundation: expansive 14-stage world exploration, environmental checkpoints, and protagonist combat kit — enemies, bosses, and story encounters will be added in upcoming steps).
 
 **Play Live:** https://ricochui1125.github.io/fogbell-town/
 
----
+## Highlights
 
-## Step 1 Architecture — 14-Stage World Graph, Checkpoints & Combat Kit
+- **14 Expansive *Hollow Knight*-Scale Stitched Panoramas (20–24 Panels per Stage, 180m–216m Wide):**
+  - 294 unique edge-to-edge hand-painted panels with strictly zero horizontal mirroring, zero pasted cutout stickers, zero coded waterfalls, and completely empty boss arenas ready for future enemy/boss encounters.
+  - Natural, story-logical `[F]` transitions baked directly into the panorama landmarks:
+    - **Act I Exteriors:** Map 1 Town Entry & Flooded Plaza (with moored Victorian steam-sailing ship dock to **Map 2 Harbor Pier**), Map 3 Flooded Avenue & Tenements (entering **Map 4 Mariners' Tenement**), Map 5 Sunken Fish Market & Reverse Drains, Map 6 Cathedral Grand Steps.
+    - **Sanctum Cathedral Hub & Upper Wings:** **Map 7 Cathedral Main Nave** (warm amber stained glass + dedicated masonry portals to **Map 8 Rusted Bell Tower**, **Map 9 Crimson Reliquary**, **Map 10–12 Cathedral Basement**, and **Map 13 High Altar**).
+    - **Cathedral Basement & Abyssal Reservoir:** **Map 10 B1 Inverted Cistern** (static hand-painted waterfalls), **Map 11 B2 Distillation Labs**, **Map 12 B3 Incubation Vault**, and **Map 14 B4 Abyssal Reservoir** (empty chained subterranean sea cavern beneath the High Altar sluice).
+- **Auto-Activating Zone-Matched Environmental Checkpoints:**
+  - Exterior Streets & Pier: Vintage wrought-iron street lantern (`lantern`)
+  - Cathedral / Tenement / Bell Tower / Reliquary / High Altar: Ornate brass standing candelabra (`candelabra`)
+  - Cathedral Basement (B1–B3) & Abyssal Reservoir (B4): Wall-mounted iron oil sconce (`sconce`)
+  - Walking past an unlit fixture automatically ignites it, records the respawn point, and restores all 3 Silver Pocket-Watch HP seals. Pressing `F` beside any lit checkpoint opens the single-language Fast-Travel Menu.
+- **Headless Gentleman Protagonist — Glenn Winston (`格伦·温斯顿`):**
+  - 60 FPS articulated 12-part hand-painted cutout rig with anatomically grounded arm/grip hierarchy, damped floating top hat/monocle/mustache physics, and flowing Victorian coat-tails.
+  - Strictly forward-only 3-hit closed-umbrella diagonal combo with painted transparent silver-and-mist slash PNGs, 0.22s wind-up open-umbrella Guard (`Hold Right Click`) + 360° ground-clamped aim + `Right+Left` snap-shut heavy thrust, silent `SPACE` rainwater-shift dodge, `S` player-steered (`A`/`D`) inverted open-umbrella pogo glide, `E` 3-second grayscale Time Stop with world-anchored frozen rain & stacked slash PNGs, and `Q` 50% full-color Aqueous Phantom form.
+- **Zone-Specific Music & Web Audio Acoustics:**
+  - Smooth per-zone crossfading between outdoor storm rain, harbor sea-swell, muffled Tenement rain + wooden room tone, solemn Cathedral pipe-organ & choral pad, echoing subterranean sewer water drips (0% rain), and deep abyssal cavern rumble.
+- **Minimalist HUD, 5-Tab Single-Language Settings (`ESC`) & Developer Mode (`F1` / `~`):**
+  - Top-left HUD displays only the 3 Silver Pocket-Watch HP seals, compact bottom-center `S` / `E` / `Q` cooldown row, 5-tab single-language Settings (`Sound`, `Display Mode`, `Resolution`, `Keybinds`, `Language`), and `F1`/`~` Developer Mode (all 14 checkpoints lit, 0s cooldowns, infinite HP).
 
-### 1. Expansive 14-Stage Interconnected World (100% Hand-Painted Textures)
-Every stage is a spacious, self-contained side-scrolling stage (72m–132m wide) built strictly from hand-painted artwork (`贴图`) with centered `[F]` transitions on painted gates, oak doors, spiral stair doors, stone basement stairwells, ascending arches, and the altar water sluice:
-
-- **Act I — Exterior Fogbell Town (Full Rain & Outdoor Acoustics)**
-  1. **Map 1 — Town Entry & Flooded Plaza (`110m`):** Starting plaza, pier gate to Map 2, east gate to Map 3 (space for Boss #1 *The Drowned Walker*).
-  2. **Map 2 — Harbor Pier (`96m`, Optional):** Rain-soaked timber pier decking, coastal warehouses & mist (Boss #2 *Barnacle-Clad Harbor Master*).
-  3. **Map 3 — Flooded Avenue & Tenement District (`124m`):** Long cobblestone avenue with oak doorway into Map 4 and east gate to Map 5.
-  4. **Map 4 — Mariners' Tenement (`72m`, Optional Windowed Interior):** Visible rain streaking outside windows + muffled low-pass rain audio (Boss #3 *Weeping Widow* & *Navigation Log* room).
-  5. **Map 5 — Sunken Fish Market & Reverse-Drain Plaza (`118m`):** Flooded market stalls & upward-flowing reverse drainage channels (Boss #4 *Goblin Shark Fiend* & *Shell Music Box*).
-  6. **Map 6 — Cathedral Grand Steps (`110m`):** Stormy moonlit brazier-lined approach to Sanctum Cathedral's Main Oak Doors (Boss #8 *Abyssal Bishop*).
-- **Sanctum Cathedral Interior — Central Hub & Upper Wings**
-  7. **Map 7 — Cathedral Main Nave (`132m`, Central Hub):** Expansive warm-amber stained-glass hall (muffled indoor rain) housing **all 5 Cathedral portals** — Far-West Oak Exit (Map 6), West-Center Spiral Stair Door (Map 8), Center-Right Stone Basement Stairwell (Map 10 — basement strictly inside Cathedral), East-Side Iron Door (Map 9), and East Ascending Arch guarded by Boss #9 (*Choir of Silent Bells*) to Map 13.
-  8. **Map 8 — Rusted Bell Tower (`76m`, Windowed Upper Interior):** Soaring storm-window belfry with colossal oxidized bronze fogbell centerpiece & Sister Serena's alcove.
-  9. **Map 9 — Crimson Reliquary (`82m`, Optional Windowless Interior):** 0% rain visuals & audio; coral-relic display vault (Boss #10 *Saint Vane*).
-- **Cathedral Basement Complex (Windowless — 0% Rain Visuals & Audio, Echoing Drips)**
-  10. **Map 10 — B1: Inverted Cistern (`112m`):** Vaulted stone cistern with upward drainpipes (Boss #5 *Amalgam of the Rejected*).
-  11. **Map 11 — B2: Distillation & Experimentation Labs (`118m`):** Boiling blood vats & surgical labs (Boss #6 *Chief Apothecary Malakor*).
-  12. **Map 12 — B3: Ten-Month Incubation Vault (`114m`):** Aging glass incubation cylinders & return stairwell shortcut back to Map 7 (Boss #7 *Ten-Month Twins*).
-- **Summit & Deepest Sub-Level**
-  13. **Map 13 — High Altar (`104m`, Open Shattered Roof):** Exposed to full-moon tempest rain; Pontiff Throne dais (Boss #11 *Sea-Abyss Pontiff*) & rear Water Sluice to Map 14.
-  14. **Map 14 — B4: Abyssal Reservoir (`116m`, Windowless Cavern):** Subterranean abyssal sea cavern housing the colossal shackled Old God (4 Endings & Boss #12 *Omen of the Deep*).
-
-### 2. Black British Telephone Booth Checkpoints & Fast Travel (`F`)
-- Hand-painted **Black Victorian British Telephone Booths** (`phone_booth_dormant.png` / `phone_booth_lit.png`) placed across all 14 stages.
-- **First `[F]`:** Illuminates the booth's glass in warm amber, sets respawn checkpoint, and restores all 3 Silver Pocket-Watch HP icons.
-- **Subsequent `[F]`:** Opens the single-language dark-obsidian **Telephone Booth Fast-Travel Menu** to warp with fade-to-black to any unlocked stage.
-
-### 3. Developer Mode (`F1` or `~`)
-- Toggles a minimal corner `DEV` badge (completely hidden when off):
-  - **All 14 Checkpoints Unlocked** inside the Fast-Travel Menu for instant warping to any map.
-  - **0s Skill Cooldowns** (`S`, `E`, `Q` stay clear/ready for instant testing).
-  - **Infinite Health** (zero HP loss).
-
-### 4. Protagonist, Painterly Forward-Only Slash PNGs & Clean UI/Audio
-- **60 fps Articulated Headless Gentleman Rig (`public/assets/rig/*.png`):** Floating black top hat, subtle gold monocle, and white handlebar mustache with spring physics; strictly closed umbrella on Idle/Walk/3-Hit Light Combo/Heavy Thrust/`E` Stomp; open umbrella on `Hold RMB` Guard (360° ground-clamped) & player-steered `S` inverted pogo glide (`4.8s`); unified 50% full-color `Q` phantom.
-- **Painterly Transparent Slash PNGs (`public/assets/vfx/slash_*.png`):** Zero coded white curve strokes; strikes hit and render strictly **forward** in Glenn's facing direction (`x >= playerCenterX` facing right, `x <= playerCenterX` facing left) and preserve full world-space **Time-Stop (`E`) stacking** until simultaneous delayed execution.
-- **Clean HUD & 5-Tab Settings (`ESC`):** Top-left shows **only the 3 Silver Pocket-Watch HP icons** (no name text, no stamina bar); sleek bottom-center `S`/`E`/`Q` CD row; original 5-tab single-language Settings UI (`Sound`, `Display Mode`, `Resolution`, `Keybinds`, `Language`) with Preview Clips removed and no top language pill.
-- **Audio (`public/audio/`):** `SPACE` Water-Shift Dodge is **100% silent**; untouched `cane_thump.mp3` for `E` Time Stop; crisp `umbrella_swish.mp3` for `Left Click`; 3-tier Web Audio rain acoustics (outdoor / muffled windowed indoor / silent underground).
-
----
-
-## Run & Build
+## Local Development
 
 ```bash
 npm install
-npm run dev      # Start Vite dev server
-npm run build    # Type-check & build production bundle
+npm run dev
+npm run build
 ```

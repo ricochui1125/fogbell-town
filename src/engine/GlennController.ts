@@ -58,7 +58,7 @@ function lerp(a: number, b: number, t: number): number {
  */
 export class GlennController {
   public stageId: StageId = 'map1_entry_plaza';
-  public x = 12.0; // Starts at Map 1: Town Entry & Flooded Plaza, poised facing right toward the plaza & first booth!
+  public x = 12.0; // Starts at Map 1: Town Entry & Flooded Plaza, poised facing right toward the plaza & first street lantern!
   public y = 0;
   public vx = 0;
   public vy = 0;

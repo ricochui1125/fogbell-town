@@ -382,7 +382,15 @@ export class GlennRig {
     const landCurve = Math.sin(clamp(p.landingAmount, 0, 1) * Math.PI);
     const breathe = Math.sin(p.realElapsed * 2.15);
 
-    // Default Aristocratic Idle baseline (upright poise, closed umbrella vertical with tip flush on y = 0!)
+    // Helper: point along the closed umbrella shaft from curved handle grip toward silver ferrule tip
+    const alongClosedShaft = (grip: Vec2, shaftRot: number, dist: number): Vec2 => ({
+      x: grip.x - Math.sin(shaftRot) * dist,
+      y: grip.y - Math.cos(shaftRot) * dist,
+    });
+
+    // Default Aristocratic Idle baseline:
+    // - Front/right arm sits naturally on the front/right side holding closed umbrella vertically (tip flush on y = 0!)
+    // - Back/left arm hangs relaxed naturally behind/at rear hip (NEVER crosses front arm!)
     const pose: RigPose = {
       hipX: 0,
       hipY: 0.94 + breathe * 0.012 - landCurve * 0.12,
@@ -399,18 +407,18 @@ export class GlennRig {
       backBootTilt: 0,
       frontBootTilt: 0,
 
-      backHand: { x: -0.15, y: 0.96 },
-      backArmBendForward: true,
-      // Front hand rests smoothly on the curved handle of the vertical closed umbrella (tip at y = 0!)
-      frontHand: { x: 0.29, y: CLOSED_UMBRELLA_H * 0.86 },
-      frontArmBendForward: true,
+      // Rear arm relaxed naturally behind/at rear hip (`backHand.x < frontHand.x` ALWAYS!)
+      backHand: { x: -0.19, y: 0.93 + breathe * 0.01 },
+      backArmBendForward: false,
+      // Front hand rests naturally on the curved handle of the vertical closed umbrella (tip flush on y = 0!)
+      frontHand: { x: 0.28, y: CLOSED_UMBRELLA_H * 0.86 },
+      frontArmBendForward: false,
 
       umbrellaMode: 'closed',
       umbrellaOpenT: 0,
-      // Handle grip sits at 0.14 from top of closed umbrella -> grip.y = 0.86 * CLOSED_UMBRELLA_H puts silver ferrule at EXACT y = 0.00!
-      umbrellaGrip: { x: 0.29, y: CLOSED_UMBRELLA_H * 0.86 },
-      umbrellaShaftRot: 0, // Strictly vertical!
-      umbrellaLayer: 'front',
+      umbrellaGrip: { x: 0.28, y: CLOSED_UMBRELLA_H * 0.86 },
+      umbrellaShaftRot: 0, // Strictly vertical cane poise!
+      umbrellaLayer: 'behind_front_arm',
 
       hatExtraY: 0,
       hatExtraRot: 0,
@@ -429,14 +437,14 @@ export class GlennRig {
       const r = Math.sin(clamp(prog * 1.15, 0, 1) * Math.PI);
       pose.hipX = -0.14 * r;
       pose.hipY = 0.89 - 0.05 * r;
-      pose.torsoLean = -0.26 * r;
+      pose.torsoLean = -0.24 * r;
       pose.backFoot = { x: -0.24 - 0.08 * r, y: 0 };
       pose.frontFoot = { x: 0.14, y: 0.06 * r };
       pose.frontBootTilt = -0.18 * r;
-      pose.backHand = { x: -0.34, y: 1.18 + 0.12 * r };
-      pose.frontHand = { x: 0.24, y: 1.05 + 0.14 * r };
+      pose.backHand = { x: -0.34, y: 1.14 + 0.12 * r };
+      pose.frontHand = { x: 0.26, y: 1.06 + 0.12 * r };
       pose.umbrellaGrip = { ...pose.frontHand };
-      pose.umbrellaShaftRot = -0.52 * r;
+      pose.umbrellaShaftRot = -0.46 * r;
       pose.backCoatRot = -0.32 * r;
       pose.frontCoatRot = -0.24 * r;
       pose.hatExtraY = 0.08 * r;
@@ -446,43 +454,40 @@ export class GlennRig {
 
     // =========================================================================
     // 2. S SKILL — CONTROLLABLE INVERTED OPEN-UMBRELLA POGO-SKIFF GLIDE
-    //    (OPEN inverted umbrella beneath boots, pogo-stick posture, A/D lean, ZERO white curve / yellow lines!)
+    //    Both hands stacked naturally along the upright handle directly in front
+    //    of Glenn's chest/waist; elbows bend naturally downward/backward!
     // =========================================================================
     if (p.action === 'skiff') {
       const hover = Math.sin(p.realElapsed * 5.2) * 0.025;
       const localLean = clamp(p.skiffLean * dir, -1, 1);
-      const canopyBaseY = 0.14 + hover; // Skims cleanly right above wet cobblestones!
+      const canopyBaseY = 0.14 + hover;
 
-      // Inverted OPEN umbrella: canopy bowl at bottom (`y = canopyBaseY`), curved hook handle straight UP!
       pose.umbrellaMode = 'open';
       pose.umbrellaOpenT = 1.0;
       pose.umbrellaLayer = 'skiff_under';
-      // Shaft axis rotated by PI (+ slight travel tilt): canopy points DOWN, handle points UP!
-      const skiffTilt = localLean * 0.13;
+      const skiffTilt = localLean * 0.12;
       pose.umbrellaShaftRot = Math.PI + skiffTilt;
-      // Handle sits at 1.14m above silver tip -> handleY = canopyBaseY + 1.18 skims tip cleanly above wet stones!
-      const handleX = 0.16 + Math.sin(skiffTilt) * 0.38;
+
+      const handleX = 0.25 + Math.sin(skiffTilt) * 0.34;
       const handleY = canopyBaseY + 1.18;
       pose.umbrellaGrip = { x: handleX, y: handleY };
 
-      // Glenn crouches gracefully atop the inverted canopy in vertical pogo-stick balance posture!
       pose.hipX = -0.08 + localLean * 0.05;
       pose.hipY = canopyBaseY + 1.04;
-      pose.torsoLean = 0.2 + localLean * 0.12;
+      pose.torsoLean = 0.18 + localLean * 0.11;
 
-      // Both boots perched cleanly inside the inverted canopy bowl with athletic bent pogo-stick knees
-      pose.frontFoot = { x: 0.16 + localLean * 0.04, y: canopyBaseY + 0.44 };
-      pose.backFoot = { x: -0.14 + localLean * 0.04, y: canopyBaseY + 0.46 };
+      pose.frontFoot = { x: 0.18 + localLean * 0.04, y: canopyBaseY + 0.44 };
+      pose.backFoot = { x: -0.12 + localLean * 0.04, y: canopyBaseY + 0.46 };
       pose.frontBootTilt = 0.14;
       pose.backBootTilt = 0.2;
 
-      // BOTH gloved hands gripping the upright umbrella shaft & curved hook handle (pogo-stick balance!)
-      pose.frontHand = { x: handleX - 0.01, y: handleY - 0.02 };
-      pose.backHand = { x: handleX - Math.sin(skiffTilt) * 0.14, y: handleY - 0.17 };
+      // Both hands stacked cleanly along the upright handle directly in front of chest/waist
+      // (`backHand` slightly lower/rearward along shaft, `frontHand` gripping upper curved handle!)
+      pose.frontHand = { x: handleX + 0.01, y: handleY - 0.01 };
+      pose.backHand = { x: handleX - 0.02 - Math.sin(skiffTilt) * 0.14, y: handleY - 0.16 };
       pose.frontArmBendForward = false;
       pose.backArmBendForward = false;
 
-      // Coat-tails stream smoothly behind travel direction!
       const speedTrail = clamp(Math.abs(p.vx) / 10.6, 0.25, 1.0);
       pose.backCoatRot = 0.55 + speedTrail * 0.42;
       pose.frontCoatRot = 0.65 + speedTrail * 0.45;
@@ -492,31 +497,31 @@ export class GlennRig {
 
     // =========================================================================
     // 3. E SKILL — DELIBERATE 0.50s UMBRELLA-TIP GROUND STOMP (CLOSED UMBRELLA!)
+    //    Front hand raises closed umbrella cleanly in front of torso and plants
+    //    silver ferrule straight onto groundY without ever crossing behind torso.
     // =========================================================================
     if (p.action === 'timestop_cast') {
       pose.umbrellaMode = 'closed';
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       pose.backFoot = { x: -0.18, y: 0 };
       pose.frontFoot = { x: 0.2, y: 0 };
-      pose.backHand = { x: -0.22, y: 1.02 };
+      pose.backHand = { x: -0.22, y: 0.98 };
 
       if (prog < 0.38) {
-        // Aristocratic deliberate lift of closed umbrella ~0.46m above cobblestones
         const e = smoothstep(prog / 0.38);
         pose.hipY = lerp(0.94, 0.99, e);
-        pose.torsoLean = lerp(0.03, -0.06, e);
-        const liftY = lerp(0, 0.46, e);
-        pose.umbrellaGrip = { x: 0.36, y: CLOSED_UMBRELLA_H * 0.86 + liftY };
+        pose.torsoLean = lerp(0.03, -0.05, e);
+        const liftY = lerp(0, 0.44, e);
+        pose.umbrellaGrip = { x: lerp(0.28, 0.36, e), y: CLOSED_UMBRELLA_H * 0.86 + liftY };
         pose.frontHand = { ...pose.umbrellaGrip };
-        pose.umbrellaShaftRot = lerp(0, -0.05, e);
+        pose.umbrellaShaftRot = lerp(0, -0.04, e);
         pose.hatExtraY = 0.04 * e;
       } else if (prog < 0.66) {
-        // Authoritative downward stomp planting silver ferrule dead-on y = 0 at exact 0.50s!
         const t = smoothstep((prog - 0.38) / 0.28);
         pose.hipY = lerp(0.99, 0.87, t);
-        pose.torsoLean = lerp(-0.06, 0.14, t);
-        const tipLift = lerp(0.46, 0.0, t);
-        pose.umbrellaGrip = { x: 0.39, y: CLOSED_UMBRELLA_H * 0.86 + tipLift };
+        pose.torsoLean = lerp(-0.05, 0.13, t);
+        const tipLift = lerp(0.44, 0.0, t);
+        pose.umbrellaGrip = { x: lerp(0.36, 0.38, t), y: CLOSED_UMBRELLA_H * 0.86 + tipLift };
         pose.frontHand = { ...pose.umbrellaGrip };
         pose.umbrellaShaftRot = 0; // Strictly vertical impact on cobblestones!
         pose.scaleX = lerp(1.0, 1.045, t);
@@ -524,11 +529,10 @@ export class GlennRig {
         pose.backCoatRot = lerp(0.08, 0.32, t);
         pose.frontCoatRot = lerp(0.1, 0.38, t);
       } else {
-        // Composed grounded cane-planted stance while world freezes monochrome!
         const t = smoothstep((prog - 0.66) / 0.34);
         pose.hipY = lerp(0.87, 0.94, t);
-        pose.torsoLean = lerp(0.14, 0.05, t);
-        pose.umbrellaGrip = { x: lerp(0.39, 0.34, t), y: CLOSED_UMBRELLA_H * 0.86 };
+        pose.torsoLean = lerp(0.13, 0.04, t);
+        pose.umbrellaGrip = { x: lerp(0.38, 0.31, t), y: CLOSED_UMBRELLA_H * 0.86 };
         pose.frontHand = { ...pose.umbrellaGrip };
         pose.umbrellaShaftRot = 0; // Tip stays flush on groundY!
         pose.scaleX = lerp(1.045, 1.0, t);
@@ -538,53 +542,61 @@ export class GlennRig {
     }
 
     // =========================================================================
-    // 4. NORMAL / LIGHT ATTACK 3-HIT CONTINUOUS COMBO — UMBRELLA STRICTLY CLOSED!
+    // 4. NORMAL / LIGHT ATTACK 3-HIT FORWARD COMBO — STRICTLY CLOSED UMBRELLA!
+    //    Anatomical forward swordsmanship:
+    //    - NEVER crosses right/front hand to the left of left/back hand!
+    //    - Lead/front hand grips forward up the shaft/handle side matching swing
+    //      direction while rear/back hand braces naturally at the curved handle end.
     // =========================================================================
     if (p.action === 'attack1') {
-      // HIT 1: Forward stepping lunge + wide diagonal UPWARD sweep (closed umbrella!)
+      // HIT 1: Forward stepping lunge + wide diagonal UPWARD forward sweep
       pose.umbrellaMode = 'closed';
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       if (prog < 0.22) {
-        // Crisp anticipation coil low-back
         const e = smoothstep(prog / 0.22);
-        pose.hipX = lerp(0, -0.08, e);
+        pose.hipX = lerp(0, -0.05, e);
         pose.hipY = lerp(0.94, 0.84, e);
-        pose.torsoLean = lerp(0.03, -0.14, e);
-        pose.frontFoot = { x: lerp(0.15, 0.08, e), y: 0 };
+        pose.torsoLean = lerp(0.03, -0.1, e);
+        pose.frontFoot = { x: lerp(0.15, 0.1, e), y: 0 };
         pose.backFoot = { x: lerp(-0.14, -0.26, e), y: 0 };
-        pose.frontHand = { x: lerp(0.26, -0.18, e), y: lerp(1.05, 0.88, e) };
-        pose.backHand = { x: lerp(-0.15, 0.22, e), y: lerp(0.96, 1.14, e) };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = lerp(0, 0.85, e); // Pointed down-back ready to slash up!
+        const rot = lerp(0, -0.45, e); // Angled down-forward coiled to slash diagonally up!
+        const grip: Vec2 = { x: lerp(0.28, 0.14, e), y: lerp(1.07, 0.92, e) };
+        const lead = alongClosedShaft(grip, rot, 0.18 * e);
+        pose.umbrellaGrip = grip;
+        pose.umbrellaShaftRot = rot;
+        pose.frontHand = { x: Math.max(grip.x + 0.04, lead.x), y: lead.y };
+        pose.backHand = { x: lerp(-0.18, grip.x - 0.04, e), y: lerp(0.93, grip.y + 0.02, e) };
       } else if (prog < 0.56) {
-        // Explosive forward lunge & diagonal UPWARD cleave!
         const e = smoothstep((prog - 0.22) / 0.34);
-        pose.hipX = lerp(-0.08, 0.24, e);
+        pose.hipX = lerp(-0.05, 0.24, e);
         pose.hipY = lerp(0.84, 0.9, e);
-        pose.torsoLean = lerp(-0.14, 0.26, e);
-        pose.frontFoot = { x: lerp(0.08, 0.44, e), y: 0 };
+        pose.torsoLean = lerp(-0.1, 0.24, e);
+        pose.frontFoot = { x: lerp(0.1, 0.44, e), y: 0 };
         pose.backFoot = { x: lerp(-0.26, -0.34, e), y: 0 };
-        pose.frontHand = { x: lerp(-0.18, 0.56, e), y: lerp(0.88, 1.56, e) };
-        pose.backHand = { x: lerp(0.22, -0.34, e), y: lerp(1.14, 1.08, e) };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        // Sweeps through horizontal (-PI/2) into high diagonal upward (-2.15 rad)!
-        pose.umbrellaShaftRot = lerp(0.85, -2.18, e);
+        const rot = lerp(-0.45, -2.14, e); // Sweeps cleanly forward through horizontal (-PI/2) to high upward diagonal!
+        const grip: Vec2 = { x: lerp(0.14, 0.42, e), y: lerp(0.92, 1.48, e) };
+        const lead = alongClosedShaft(grip, rot, 0.16);
+        pose.umbrellaGrip = grip;
+        pose.umbrellaShaftRot = rot;
+        pose.frontHand = { x: Math.max(grip.x + 0.03, lead.x), y: lead.y };
+        pose.backHand = { x: lerp(0.1, grip.x - 0.08, e), y: lerp(0.94, grip.y - 0.05, e) };
         pose.backCoatRot = lerp(0.1, 0.68, e);
         pose.frontCoatRot = lerp(0.12, 0.78, e);
         pose.scaleX = 1.0 + Math.sin(e * Math.PI) * 0.06;
         pose.scaleY = 1.0 - Math.sin(e * Math.PI) * 0.04;
       } else {
-        // Follow-through & aristocratic recovery
         const e = smoothstep((prog - 0.56) / 0.44);
         pose.hipX = lerp(0.24, 0.04, e);
         pose.hipY = lerp(0.9, 0.94, e);
-        pose.torsoLean = lerp(0.26, 0.06, e);
+        pose.torsoLean = lerp(0.24, 0.06, e);
         pose.frontFoot = { x: lerp(0.44, 0.18, e), y: 0 };
         pose.backFoot = { x: lerp(-0.34, -0.16, e), y: 0 };
-        pose.frontHand = { x: lerp(0.56, 0.34, e), y: lerp(1.56, 1.12, e) };
-        pose.backHand = { x: lerp(-0.34, -0.18, e), y: lerp(1.08, 0.98, e) };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = lerp(-2.18, -0.32, e);
+        const rot = lerp(-2.14, -0.28, e);
+        const grip: Vec2 = { x: lerp(0.42, 0.31, e), y: lerp(1.48, 1.1, e) };
+        pose.umbrellaGrip = grip;
+        pose.umbrellaShaftRot = rot;
+        pose.frontHand = { x: lerp(0.56, 0.31, e), y: lerp(1.56, 1.1, e) };
+        pose.backHand = { x: lerp(0.32, -0.18, e), y: lerp(1.42, 0.96, e) };
         pose.backCoatRot = lerp(0.68, 0.14, e);
         pose.frontCoatRot = lerp(0.78, 0.18, e);
       }
@@ -592,33 +604,37 @@ export class GlennRig {
     }
 
     if (p.action === 'attack2') {
-      // HIT 2: Torso pivot into reverse diagonal DOWNWARD cross-sweep (closed umbrella!)
+      // HIT 2: High-guard coil into reverse diagonal DOWNWARD forward cross-sweep
       pose.umbrellaMode = 'closed';
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       if (prog < 0.2) {
-        // High overhead cock-back anticipation
         const e = smoothstep(prog / 0.2);
-        pose.hipX = lerp(0.04, -0.04, e);
+        pose.hipX = lerp(0.04, -0.02, e);
         pose.hipY = lerp(0.94, 0.96, e);
-        pose.torsoLean = lerp(0.06, -0.16, e);
+        pose.torsoLean = lerp(0.06, -0.12, e);
         pose.frontFoot = { x: 0.22, y: 0 };
         pose.backFoot = { x: -0.24, y: 0 };
-        pose.frontHand = { x: lerp(0.32, -0.06, e), y: lerp(1.25, 1.72, e) };
-        pose.backHand = { x: 0.24, y: 1.18 };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = lerp(-1.8, -2.65, e); // Raised high over shoulder!
+        const rot = lerp(-1.85, -2.42, e); // Raised high forward-up over front shoulder!
+        const grip: Vec2 = { x: lerp(0.32, 0.24, e), y: lerp(1.22, 1.62, e) };
+        const lead = alongClosedShaft(grip, rot, 0.15);
+        pose.umbrellaGrip = grip;
+        pose.umbrellaShaftRot = rot;
+        pose.frontHand = { x: Math.max(grip.x + 0.04, lead.x), y: lead.y };
+        pose.backHand = { x: lerp(-0.14, grip.x - 0.06, e), y: lerp(1.0, grip.y - 0.04, e) };
       } else if (prog < 0.56) {
-        // Crisp diagonal DOWNWARD cross-cleave!
         const e = smoothstep((prog - 0.2) / 0.36);
-        pose.hipX = lerp(-0.04, 0.28, e);
+        pose.hipX = lerp(-0.02, 0.28, e);
         pose.hipY = lerp(0.96, 0.83, e);
-        pose.torsoLean = lerp(-0.16, 0.34, e);
+        pose.torsoLean = lerp(-0.12, 0.32, e);
         pose.frontFoot = { x: lerp(0.22, 0.48, e), y: 0 };
         pose.backFoot = { x: lerp(-0.24, -0.36, e), y: 0 };
-        pose.frontHand = { x: lerp(-0.06, 0.58, e), y: lerp(1.72, 0.88, e) };
-        pose.backHand = { x: lerp(0.24, -0.38, e), y: lerp(1.18, 1.24, e) };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = lerp(-2.65, -0.92, e); // Slashes diagonally downward-forward!
+        const rot = lerp(-2.42, -0.82, e); // Slashes cleanly diagonally downward-forward!
+        const grip: Vec2 = { x: lerp(0.24, 0.48, e), y: lerp(1.62, 0.9, e) };
+        const lead = alongClosedShaft(grip, rot, 0.16);
+        pose.umbrellaGrip = grip;
+        pose.umbrellaShaftRot = rot;
+        pose.frontHand = { x: Math.max(grip.x + 0.04, lead.x), y: lead.y };
+        pose.backHand = { x: lerp(0.18, grip.x - 0.12, e), y: lerp(1.56, grip.y + 0.06, e) };
         pose.backCoatRot = lerp(0.05, 0.82, e);
         pose.frontCoatRot = lerp(0.08, 0.9, e);
         pose.scaleX = 1.0 + Math.sin(e * Math.PI) * 0.07;
@@ -627,13 +643,15 @@ export class GlennRig {
         const e = smoothstep((prog - 0.56) / 0.44);
         pose.hipX = lerp(0.28, 0.04, e);
         pose.hipY = lerp(0.83, 0.94, e);
-        pose.torsoLean = lerp(0.34, 0.06, e);
+        pose.torsoLean = lerp(0.32, 0.06, e);
         pose.frontFoot = { x: lerp(0.48, 0.18, e), y: 0 };
         pose.backFoot = { x: lerp(-0.36, -0.16, e), y: 0 };
-        pose.frontHand = { x: lerp(0.58, 0.32, e), y: lerp(0.88, 1.1, e) };
-        pose.backHand = { x: lerp(-0.38, -0.16, e), y: lerp(1.24, 0.98, e) };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = lerp(-0.92, -0.22, e);
+        const rot = lerp(-0.82, -0.22, e);
+        const grip: Vec2 = { x: lerp(0.48, 0.31, e), y: lerp(0.9, 1.09, e) };
+        pose.umbrellaGrip = grip;
+        pose.umbrellaShaftRot = rot;
+        pose.frontHand = { x: lerp(0.58, 0.31, e), y: lerp(0.88, 1.09, e) };
+        pose.backHand = { x: lerp(0.34, -0.18, e), y: lerp(0.96, 0.96, e) };
         pose.backCoatRot = lerp(0.82, 0.14, e);
         pose.frontCoatRot = lerp(0.9, 0.18, e);
       }
@@ -641,38 +659,42 @@ export class GlennRig {
     }
 
     if (p.action === 'attack3') {
-      // HIT 3: Full-body spinning turn unleashing wide diagonal-horizontal finisher sweep (closed umbrella!)
+      // HIT 3: Full-body spinning turn unleashing wide forward horizontal-diagonal finisher sweep
       pose.umbrellaMode = 'closed';
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       if (prog < 0.28) {
-        // Dramatic centrifugal 360° body spin wind-up!
         const e = prog / 0.28;
-        pose.spinScaleX = Math.cos(e * Math.PI); // Smooth 3D-like horizontal body turn!
-        if (Math.abs(pose.spinScaleX) < 0.16) pose.spinScaleX = pose.spinScaleX >= 0 ? 0.16 : -0.16;
+        pose.spinScaleX = Math.cos(e * Math.PI);
+        if (Math.abs(pose.spinScaleX) < 0.18) pose.spinScaleX = pose.spinScaleX >= 0 ? 0.18 : -0.18;
         pose.hipX = lerp(0, 0.12, e);
         pose.hipY = lerp(0.92, 0.86, e);
-        pose.torsoLean = 0.2;
+        pose.torsoLean = 0.18;
         pose.frontFoot = { x: 0.26, y: 0 };
         pose.backFoot = { x: -0.26, y: 0 };
-        pose.frontHand = { x: 0.44, y: 1.24 };
-        pose.backHand = { x: -0.32, y: 1.18 };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = -1.42;
+        // Compact braced forward hold during spin (ZERO arm crossing!)
+        pose.umbrellaGrip = { x: 0.26, y: 1.22 };
+        pose.umbrellaShaftRot = -1.35;
+        pose.frontHand = { x: 0.4, y: 1.24 };
+        pose.backHand = { x: 0.16, y: 1.18 };
         pose.backCoatRot = 0.92;
         pose.frontCoatRot = 1.02;
       } else if (prog < 0.62) {
-        // Explosive wide horizontal-diagonal finisher cleave!
         const e = smoothstep((prog - 0.28) / 0.34);
         pose.spinScaleX = 1.0;
         pose.hipX = lerp(0.12, 0.36, e);
         pose.hipY = lerp(0.86, 0.82, e);
-        pose.torsoLean = lerp(0.12, 0.36, e);
+        pose.torsoLean = lerp(0.12, 0.34, e);
         pose.frontFoot = { x: lerp(0.26, 0.56, e), y: 0 };
         pose.backFoot = { x: lerp(-0.26, -0.42, e), y: 0 };
-        pose.frontHand = { x: lerp(-0.22, 0.68, e), y: lerp(1.24, 1.32, e) };
-        pose.backHand = { x: lerp(0.25, -0.44, e), y: lerp(1.16, 1.28, e) };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = lerp(1.35, -1.62, e); // Full 170° horizontal sweep!
+        // Wide strictly-forward horizontal-diagonal finisher cleave!
+        const rot = lerp(-0.55, -1.78, e);
+        const grip: Vec2 = { x: lerp(0.24, 0.56, e), y: lerp(1.16, 1.32, e) };
+        const lead = alongClosedShaft(grip, rot, 0.16);
+        pose.umbrellaGrip = grip;
+        pose.umbrellaShaftRot = rot;
+        pose.frontHand = { x: Math.max(grip.x + 0.04, lead.x), y: lead.y };
+        // Rear arm releases naturally backward as aristocratic counterweight (NEVER crosses front arm!)
+        pose.backHand = { x: lerp(0.14, -0.36, e), y: lerp(1.16, 1.26, e) };
         pose.backCoatRot = 0.96;
         pose.frontCoatRot = 1.05;
         pose.scaleX = 1.0 + Math.sin(e * Math.PI) * 0.09;
@@ -681,13 +703,13 @@ export class GlennRig {
         const e = smoothstep((prog - 0.62) / 0.38);
         pose.hipX = lerp(0.36, 0.02, e);
         pose.hipY = lerp(0.82, 0.94, e);
-        pose.torsoLean = lerp(0.36, 0.04, e);
+        pose.torsoLean = lerp(0.34, 0.04, e);
         pose.frontFoot = { x: lerp(0.56, 0.16, e), y: 0 };
         pose.backFoot = { x: lerp(-0.42, -0.15, e), y: 0 };
-        pose.frontHand = { x: lerp(0.68, 0.3, e), y: lerp(1.32, 1.08, e) };
-        pose.backHand = { x: lerp(-0.44, -0.16, e), y: lerp(1.28, 0.96, e) };
-        pose.umbrellaGrip = { ...pose.frontHand };
-        pose.umbrellaShaftRot = lerp(-1.62, -0.12, e);
+        pose.umbrellaGrip = { x: lerp(0.56, 0.29, e), y: lerp(1.32, 1.08, e) };
+        pose.umbrellaShaftRot = lerp(-1.78, -0.12, e);
+        pose.frontHand = { ...pose.umbrellaGrip };
+        pose.backHand = { x: lerp(-0.36, -0.18, e), y: lerp(1.26, 0.95, e) };
         pose.backCoatRot = lerp(0.96, 0.1, e);
         pose.frontCoatRot = lerp(1.05, 0.12, e);
       }
@@ -699,20 +721,19 @@ export class GlennRig {
     // =========================================================================
     if (p.action === 'heavy_thrust') {
       pose.umbrellaMode = 'closed';
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       const lunge = prog < 0.22 ? smoothstep(prog / 0.22) : 1 - smoothstep((prog - 0.62) / 0.38);
       pose.hipX = 0.38 * lunge;
       pose.hipY = lerp(0.94, 0.76, lunge);
-      pose.torsoLean = lerp(0.05, 0.42, lunge);
+      pose.torsoLean = lerp(0.05, 0.4, lunge);
       pose.frontFoot = { x: lerp(0.18, 0.62, lunge), y: 0 };
       pose.backFoot = { x: lerp(-0.18, -0.5, lunge), y: 0 };
       pose.backBootTilt = 0.28 * lunge;
-      // Classic aristocratic Olympic rapier lunge: front arm straight horizontal, back arm poised high behind!
-      pose.frontHand = { x: lerp(0.28, 0.78, lunge), y: lerp(1.16, 1.24, lunge) };
-      pose.backHand = { x: lerp(-0.18, -0.52, lunge), y: lerp(1.04, 1.44, lunge) };
-      pose.backArmBendForward = false;
+      // Aristocratic Olympic rapier lunge: front arm straight forward horizontal, rear arm poised high behind!
+      pose.frontHand = { x: lerp(0.28, 0.76, lunge), y: lerp(1.16, 1.24, lunge) };
+      pose.backHand = { x: lerp(-0.18, -0.48, lunge), y: lerp(1.04, 1.42, lunge) };
       pose.umbrellaGrip = { ...pose.frontHand };
-      pose.umbrellaShaftRot = lerp(-0.85, -Math.PI * 0.5, lunge); // Horizontal silver rapier spear!
+      pose.umbrellaShaftRot = lerp(-0.85, -Math.PI * 0.5, lunge);
       pose.backCoatRot = lerp(0.12, 1.02, lunge);
       pose.frontCoatRot = lerp(0.14, 1.08, lunge);
       pose.scaleX = 1.0 + lunge * 0.08;
@@ -727,20 +748,18 @@ export class GlennRig {
       const sway = Math.sin(p.realElapsed * 3.1) * 0.06;
       pose.hipY = 1.02;
       pose.torsoLean = sway + clamp(p.vx * dir * 0.015, -0.1, 0.14);
-      // Graceful crossed/tucked gentleman legs floating underneath open canopy
       pose.frontFoot = { x: 0.16, y: 0.16 };
       pose.backFoot = { x: -0.18, y: 0.08 };
       pose.frontBootTilt = 0.28;
       pose.backBootTilt = 0.35;
-      pose.backHand = { x: -0.22, y: 1.04 };
-      pose.frontHand = { x: 0.24, y: 1.72 };
-      pose.frontArmBendForward = true;
+      pose.backHand = { x: -0.22, y: 1.02 };
+      pose.frontHand = { x: 0.28, y: 1.68 };
 
       pose.umbrellaMode = 'open';
       pose.umbrellaOpenT = 1.0;
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       pose.umbrellaGrip = { ...pose.frontHand };
-      pose.umbrellaShaftRot = sway * 0.85; // Canopy pointing straight UP!
+      pose.umbrellaShaftRot = sway * 0.85;
       pose.backCoatRot = 0.34 + sway * 1.4;
       pose.frontCoatRot = 0.42 + sway * 1.5;
       pose.coatScaleY = 1.08;
@@ -749,16 +768,16 @@ export class GlennRig {
 
     // =========================================================================
     // 7. HOLD RIGHT CLICK — OPEN UMBRELLA GUARD & 360° GROUND-CLAMPED MOUSE AIM
-    //    (0.22s unfurling wind-up; ZERO fake white arc!)
+    //    Front hand extends forward gripping handle toward enemy/cursor angle
+    //    with natural downward/backward elbow bend; rear arm braces behind!
     // =========================================================================
     if (p.guardState !== 'closed') {
       const recoil = Math.sin(clamp(p.guardRecoil, 0, 1) * Math.PI);
       const openT = clamp(p.umbrellaOpenAmount, 0, 1);
 
-      // Braced defensive fencing stance with rear foot planted firmly!
       pose.hipX = -0.06 - recoil * 0.12;
       pose.hipY = 0.89 - recoil * 0.05;
-      pose.torsoLean = 0.1 - recoil * 0.14 + (localAim - Math.PI * 0.35) * -0.1;
+      pose.torsoLean = 0.1 - recoil * 0.14 + (localAim - Math.PI * 0.35) * -0.08;
 
       if (p.isGrounded) {
         const stride = spdRatio > 0.08 ? Math.sin(p.walkPhase * 0.9) * 0.24 * spdRatio : 0;
@@ -771,35 +790,28 @@ export class GlennRig {
         pose.backBootTilt = 0.32;
       }
 
-      // Compute 360° ground-clamped umbrella aim angle (localAim in [0.04, PI - 0.04]):
-      // In open-umbrella coordinates: rot = 0 points straight UP (`localAim = PI/2`);
-      // rot = +PI/2 points straight RIGHT/FORWARD (`localAim = 0`);
-      // rot = -PI/2 points straight LEFT/BACKWARD (`localAim = PI`).
       const aimX = Math.cos(localAim);
       const aimY = Math.sin(localAim);
-      const chestCenter: Vec2 = { x: pose.hipX + 0.08, y: pose.hipY + 0.44 };
-      const reach = lerp(0.24, 0.36, openT) - recoil * 0.09;
+      const chestCenter: Vec2 = { x: pose.hipX + 0.14, y: pose.hipY + 0.46 };
+      const reach = lerp(0.24, 0.36, openT) - recoil * 0.08;
+      // Keep front hand naturally in front of torso (`x >= hipX + 0.04`) while aiming full 180° overhead/forward/back!
       pose.frontHand = {
-        x: chestCenter.x + aimX * reach,
-        y: Math.max(0.55, chestCenter.y + aimY * reach),
+        x: Math.max(pose.hipX + 0.04, chestCenter.x + aimX * reach),
+        y: Math.max(0.62, chestCenter.y + aimY * reach),
       };
-      pose.backHand = { x: pose.hipX - 0.22, y: pose.hipY + 0.1 };
+      pose.backHand = { x: pose.hipX - 0.24, y: pose.hipY + 0.08 };
       pose.umbrellaGrip = { ...pose.frontHand };
 
-      // Smooth 0.22s canopy-unfurling animation: switches to `umbrella_open` and opens canopy ribs wide!
       if (openT < 0.2) {
         pose.umbrellaMode = 'closed';
         pose.umbrellaOpenT = 0;
-        // Closed umbrella shaft points from grip along aim direction:
-        // Closed umbrella draws handle at top, tip at bottom (`+Y_down`), so to point tip toward `(aimX, aimY)`
-        // we rotate by `atan2(-aimX, -aimY)`!
         pose.umbrellaShaftRot = Math.atan2(-aimX, -aimY);
       } else {
         pose.umbrellaMode = openT >= 0.96 ? 'open' : 'opening';
         pose.umbrellaOpenT = clamp((openT - 0.16) / 0.84, 0.22, 1.0);
         pose.umbrellaShaftRot = Math.PI * 0.5 - localAim;
       }
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       pose.backCoatRot = 0.14 + recoil * 0.22;
       pose.frontCoatRot = 0.18 + recoil * 0.26;
       return pose;
@@ -811,13 +823,13 @@ export class GlennRig {
     if (p.action === 'jump_anticipation') {
       const coil = smoothstep(prog);
       pose.hipY = lerp(0.94, 0.78, coil);
-      pose.torsoLean = lerp(0.03, 0.22, coil);
+      pose.torsoLean = lerp(0.03, 0.2, coil);
       pose.frontFoot = { x: 0.2, y: 0 };
       pose.backFoot = { x: -0.2, y: 0 };
-      pose.frontHand = { x: 0.24, y: 0.98 - coil * 0.1 };
-      pose.backHand = { x: -0.24, y: 0.94 - coil * 0.08 };
+      pose.frontHand = { x: 0.26, y: 0.98 - coil * 0.1 };
+      pose.backHand = { x: -0.24, y: 0.92 - coil * 0.08 };
       pose.umbrellaGrip = { ...pose.frontHand };
-      pose.umbrellaShaftRot = -0.32 * coil;
+      pose.umbrellaShaftRot = 0.22 * coil;
       pose.scaleX = 1.0 + coil * 0.06;
       pose.scaleY = 1.0 - coil * 0.08;
       pose.hatExtraY = 0.03 * coil;
@@ -832,26 +844,26 @@ export class GlennRig {
       pose.scaleX = 1.0 - Math.abs(vyNorm) * 0.035;
       pose.scaleY = 1.0 + Math.abs(vyNorm) * 0.045;
 
-      // Dynamic midair leg tuck on ascent -> graceful landing reach on descent!
       pose.frontFoot = rising ? { x: 0.28, y: 0.34 } : { x: 0.2, y: 0.1 };
       pose.backFoot = rising ? { x: -0.22, y: 0.14 } : { x: -0.24, y: 0.24 };
       pose.frontBootTilt = rising ? 0.32 : 0.18;
       pose.backBootTilt = rising ? 0.42 : 0.3;
 
-      pose.backHand = { x: -0.28, y: rising ? 1.18 : 1.32 };
-      pose.frontHand = { x: 0.3, y: rising ? 1.12 : 1.18 };
+      pose.backHand = { x: -0.28, y: rising ? 1.14 : 1.28 };
+      pose.frontHand = { x: 0.3, y: rising ? 1.1 : 1.16 };
       pose.umbrellaMode = 'closed';
       pose.umbrellaGrip = { ...pose.frontHand };
-      pose.umbrellaShaftRot = rising ? 0.45 : 0.28; // Closed umbrella swept smoothly behind hand!
+      pose.umbrellaShaftRot = rising ? 0.42 : 0.28;
 
-      // Coat-tails flare downward on ascent, billow dramatically upward on fall!
       pose.backCoatRot = clamp(0.18 - vyNorm * 0.46, -0.25, 0.92);
       pose.frontCoatRot = clamp(0.22 - vyNorm * 0.52, -0.22, 1.0);
       return pose;
     }
 
     // =========================================================================
-    // 9. ARISTOCRATIC WALK CYCLE (A / D) — SMOOTH STRIDE, ZERO UMBRELLA JIGGLE!
+    // 9. ARISTOCRATIC WALK CYCLE (A / D) — STEADY CLOSED UMBRELLA, ZERO JIGGLE!
+    //    Front arm holds closed umbrella steadily downward at his side (never
+    //    crossing across torso); rear arm counter-swings naturally behind!
     // =========================================================================
     if (spdRatio > 0.05) {
       const ph = p.walkPhase * 1.15;
@@ -860,12 +872,10 @@ export class GlennRig {
       const strideLen = 0.38 * spdRatio;
       const liftH = 0.15 * spdRatio;
 
-      // Smooth double-frequency vertical hip glide (gentle noble poise, never bouncy!)
-      const bob = Math.abs(s) * 0.038 * spdRatio;
+      const bob = Math.abs(s) * 0.036 * spdRatio;
       pose.hipY = 0.93 + bob - landCurve * 0.1;
-      pose.torsoLean = 0.095 * spdRatio + landCurve * 0.08;
+      pose.torsoLean = 0.09 * spdRatio + landCurve * 0.08;
 
-      // Opposite-phase fluid leg swings with natural heel-to-toe boot roll!
       const fFootX = s * strideLen;
       const fFootY = Math.max(0, c) * liftH;
       const bFootX = -s * strideLen;
@@ -873,30 +883,25 @@ export class GlennRig {
 
       pose.frontFoot = { x: fFootX, y: fFootY };
       pose.backFoot = { x: bFootX, y: bFootY };
-      // Subtle toe lift on forward swing, heel push on back push-off
       pose.frontBootTilt = fFootY > 0.01 ? -0.14 * spdRatio : fFootX < -0.12 ? 0.18 * spdRatio : 0;
       pose.backBootTilt = bFootY > 0.01 ? -0.14 * spdRatio : bFootX < -0.12 ? 0.18 * spdRatio : 0;
 
-      // Back arm counter-swings naturally opposite the back leg!
+      // Rear arm counter-swings naturally behind rear hip (`x` stays in [-0.32 .. -0.04], never crossing torso!)
       pose.backHand = {
-        x: -0.06 + s * 0.22 * spdRatio,
-        y: 0.97 + Math.abs(s) * 0.03 * spdRatio,
+        x: -0.18 + s * 0.14 * spdRatio,
+        y: 0.95 + Math.abs(s) * 0.03 * spdRatio,
       };
 
-      // CRITICAL REQUIREMENT: Keep the closed umbrella COMPLETELY STEADY at his side (ZERO jiggling!)
-      // Front hand & closed umbrella ride smoothly at a rock-steady aristocratic carry posture
-      // completely decoupled from `walkPhase` oscillation!
+      // Front arm holds closed umbrella rock-steady downward at his side (ZERO walkPhase jiggle!)
       pose.frontHand = {
-        x: 0.22 + 0.04 * spdRatio,
-        y: 1.01,
+        x: 0.25 + 0.03 * spdRatio,
+        y: 1.0,
       };
       pose.umbrellaMode = 'closed';
-      pose.umbrellaLayer = 'front';
+      pose.umbrellaLayer = 'behind_front_arm';
       pose.umbrellaGrip = { ...pose.frontHand };
-      // Steady graceful gentleman's sword/cane carry angle tilted cleanly back/down (zero wobble!)
-      pose.umbrellaShaftRot = 0.42 * spdRatio;
+      pose.umbrellaShaftRot = 0.38 * spdRatio;
 
-      // Natural trailing coat-tail sway
       pose.backCoatRot = clamp(0.18 * spdRatio - p.tailAngle * 0.42 + s * 0.05 * spdRatio, -0.35, 0.85);
       pose.frontCoatRot = clamp(0.24 * spdRatio - p.tailAngle * 0.55 - s * 0.05 * spdRatio, -0.35, 0.92);
       return pose;
@@ -1038,20 +1043,22 @@ export class GlennRig {
       y: hip.y - lx * sinT + ly * cosT,
     });
 
-    const backHip: Vec2 = { x: hip.x + 0.05, y: hip.y + 0.02 };
-    const frontHip: Vec2 = { x: hip.x - 0.05, y: hip.y + 0.02 };
+    const backHip: Vec2 = { x: hip.x - 0.05, y: hip.y + 0.02 };
+    const frontHip: Vec2 = { x: hip.x + 0.05, y: hip.y + 0.02 };
 
-    // 3/4 facing-right torso: far/back shoulder is forward-chest (+X), near/front armhole is on left (-X)!
-    const backShoulder = torsoToRig(0.11, 0.56);
-    const frontShoulder = torsoToRig(-0.1, 0.55);
+    // Anatomically consistent facing-right (+X) rig hierarchy:
+    // - backShoulder anchored on the rear/left side (-X) drawn BEHIND coatTorso
+    // - frontShoulder anchored on the front/right side (+X) drawn IN FRONT of coatTorso
+    // Entire assembled rig mirrors cleanly as a single unit (`scale(-1, 1)`) when facing Left (-X)!
+    const backShoulder = torsoToRig(-0.1, 0.55);
+    const frontShoulder = torsoToRig(0.08, 0.55);
     const collarTop = torsoToRig(0.01, 0.72);
 
-    // Solve 2-bone IK for both legs & both arms!
+    // Solve 2-bone IK: human knees bend forward (`true`); human elbows bend naturally backward/downward (`false`)!
     const backLeg = solveTwoBoneIK(backHip, pose.backFoot, THIGH_LEN, SHIN_LEN, true);
     const frontLeg = solveTwoBoneIK(frontHip, pose.frontFoot, THIGH_LEN, SHIN_LEN, true);
-    // Arms bend naturally backward at elbow (or forward when reaching up/pogo-gripping)
-    const backArm = solveTwoBoneIK(backShoulder, pose.backHand, UPPER_ARM_LEN, FOREARM_LEN, !pose.backArmBendForward);
-    const frontArm = solveTwoBoneIK(frontShoulder, pose.frontHand, UPPER_ARM_LEN, FOREARM_LEN, !pose.frontArmBendForward);
+    const backArm = solveTwoBoneIK(backShoulder, pose.backHand, UPPER_ARM_LEN, FOREARM_LEN, pose.backArmBendForward);
+    const frontArm = solveTwoBoneIK(frontShoulder, pose.frontHand, UPPER_ARM_LEN, FOREARM_LEN, pose.frontArmBendForward);
 
     // =========================================================================
     // DEPTH-SORTED 12-PART CUTOUT LAYER STACK (100% PNGs, ZERO CODED SHAPES!)

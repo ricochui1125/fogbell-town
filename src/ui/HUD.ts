@@ -13,7 +13,7 @@ import { TRANSLATIONS, formatKeyCode, formatResolutionLabel } from '../i18n/tran
 export interface HudCallbacks {
   onToggleSettings: (open?: boolean) => void;
   onCloseFastTravel: () => void;
-  onFastTravelToBooth: (boothId: string) => void;
+  onFastTravelToCheckpoint: (checkpointId: string) => void;
   onToggleDevMode: () => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeSound: (partial: Partial<SoundSettings>) => void;
@@ -57,11 +57,11 @@ interface CdSlotRefs {
 }
 
 /**
- * Minimalist HUD + Bottom Skill CD Row + Telephone Booth Fast-Travel Menu + 5-Tab Settings UI (`ESC`):
+ * Minimalist HUD + Bottom Skill CD Row + Environmental Checkpoint Fast-Travel Menu + 5-Tab Settings UI (`ESC`):
  * - Top-Left HUD: ONLY the 3 Silver Pocket-Watch HP Icons (character name removed; NO stamina bar!).
  * - Minimal Corner `DEV` Indicator: visible ONLY when Developer Mode (`F1` / `~`) is active; hidden when off.
  * - Bottom-Center Skill Cooldown Row: 3 slots (`S` 30s, `E` 60s, `Q` 120s; 0s clear/ready in Dev Mode).
- * - Telephone Booth Fast-Travel Modal: clean single-language dark-obsidian overlay listing all unlocked booths.
+ * - Fast-Travel Modal: clean single-language dark-obsidian overlay listing all lit environmental checkpoints.
  * - 5-Tab Single-Language Settings (`ESC`): NO Preview Clips buttons, NO top language pill, strictly 1 language at a time.
  */
 export class GameHUD {
@@ -82,7 +82,7 @@ export class GameHUD {
   private readonly zoneSubEl: HTMLElement;
   private readonly fadeCurtainEl: HTMLElement;
 
-  // Telephone Booth Fast-Travel Overlay
+  // Environmental Checkpoint Fast-Travel Overlay
   private readonly travelOverlayEl: HTMLElement;
   private readonly travelTitleEl: HTMLElement;
   private readonly travelSubEl: HTMLElement;
@@ -201,14 +201,14 @@ export class GameHUD {
         <div class="zone-title-sub" id="zone-title-sub"></div>
       </div>
 
-      <!-- Minimal Floating Prompt Centered Dead-On Actual Doors, Gates, Stairwells & Telephone Booths -->
+      <!-- Minimal Floating Prompt Centered Dead-On Baked Doors, Ships, Stairwells & Lit Checkpoints -->
       <div class="door-prompt" id="door-prompt">
         <span class="door-key" id="door-key">F</span>
         <span id="door-action"></span>
         <span class="door-sub" id="door-name"></span>
       </div>
 
-      <!-- Dark-Obsidian Single-Language Telephone Booth Fast-Travel Overlay -->
+      <!-- Dark-Obsidian Single-Language Environmental Checkpoint Fast-Travel Overlay -->
       <div class="fast-travel-overlay" id="fast-travel-overlay">
         <div class="fast-travel-panel" role="dialog" aria-modal="true" aria-label="Fast Travel">
           <div class="ft-header">
@@ -438,7 +438,7 @@ export class GameHUD {
       }
     }
 
-    // 5. Fade curtain & world prompt centered directly on portal / telephone booth
+    // 5. Fade curtain & world prompt centered directly on baked landmark portal or lit checkpoint
     this.fadeCurtainEl.style.opacity = s.fadeOpacity.toFixed(3);
 
     if (s.nearbyPrompt && s.fadeOpacity < 0.2 && !s.settingsOpen && !s.fastTravelOpen) {
@@ -522,24 +522,24 @@ export class GameHUD {
     this.travelSubEl.textContent = s.devMode ? t.fastTravelDevNote : t.fastTravelSubtitle;
     this.travelCloseLabelEl.textContent = t.fastTravelClose;
 
-    const unlockedSet = new Set(s.unlockedBoothIds);
+    const unlockedSet = new Set(s.unlockedCheckpointIds);
     const groupsHtml = ACT_GROUP_ORDER.map((grp) => {
-      const boothsInGroup = ALL_CHECKPOINTS.filter((b) => {
-        const st = STAGES[b.stageId];
-        return st.actGroup === grp && (s.devMode || unlockedSet.has(b.id));
+      const checkpointsInGroup = ALL_CHECKPOINTS.filter((cp) => {
+        const st = STAGES[cp.stageId];
+        return st.actGroup === grp && (s.devMode || unlockedSet.has(cp.id));
       });
-      if (boothsInGroup.length === 0) return '';
+      if (checkpointsInGroup.length === 0) return '';
       return `
         <div class="ft-group">
           <div class="ft-group-title">${t.actGroups[grp]}</div>
           <div class="ft-group-grid">
-            ${boothsInGroup
-              .map((b) => {
-                const isHere = b.stageId === s.stageId;
-                const stageMeta = t.stages[b.stageId as StageId];
+            ${checkpointsInGroup
+              .map((cp) => {
+                const isHere = cp.stageId === s.stageId;
+                const stageMeta = t.stages[cp.stageId as StageId];
                 return `
-                  <button type="button" class="ft-dest-btn ${isHere ? 'current' : ''}" data-booth="${b.id}">
-                    <span class="ft-dest-num">${String(b.order).padStart(2, '0')}</span>
+                  <button type="button" class="ft-dest-btn ${isHere ? 'current' : ''}" data-cp="${cp.id}">
+                    <span class="ft-dest-num">${String(cp.order).padStart(2, '0')}</span>
                     <span class="ft-dest-name">${stageMeta.title}</span>
                     ${isHere ? `<span class="ft-here-tag">${t.fastTravelCurrent}</span>` : '<span class="ft-arrow">→</span>'}
                   </button>
@@ -554,8 +554,8 @@ export class GameHUD {
     this.travelListEl.innerHTML = groupsHtml;
     this.travelListEl.querySelectorAll<HTMLButtonElement>('.ft-dest-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const bid = btn.dataset.booth;
-        if (bid) this.cb.onFastTravelToBooth(bid);
+        const cpId = btn.dataset.cp;
+        if (cpId) this.cb.onFastTravelToCheckpoint(cpId);
       });
     });
   }
