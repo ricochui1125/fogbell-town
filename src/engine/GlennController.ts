@@ -447,6 +447,7 @@ export class GlennController {
     this.comboResetTimer = 1.05;
     this.queuedAttack = false;
     this.guardState = 'closed';
+    this.umbrellaOpenAmount = 0;
     this.isGliding = false;
     this.hitStopPulseFired = false;
 

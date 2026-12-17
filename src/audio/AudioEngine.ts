@@ -1,9 +1,9 @@
 import { AcousticEnvironment, GroundMaterial, SoundSettings, WeatherMode } from '../types/game';
 
-type FoleyClipKey = 'puddle_step' | 'cane_thump' | 'umbrella_swish';
+type FoleyClipKey = 'dodge_splash' | 'cane_thump' | 'umbrella_swish';
 
 const FOLEY_PATHS: Record<FoleyClipKey, string> = {
-  puddle_step: './audio/puddle_step.mp3',
+  dodge_splash: './audio/dodge_splash.mp3',
   cane_thump: './audio/cane_thump.mp3',
   umbrella_swish: './audio/umbrella_swish.mp3',
 };
@@ -11,11 +11,11 @@ const FOLEY_PATHS: Record<FoleyClipKey, string> = {
 /**
  * Real Recorded Foley AudioBuffer Engine + 3-Tier Rain Acoustics:
  * - Loads real audio clips via `fetch` + `AudioContext.decodeAudioData`:
- *     * `public/audio/puddle_step.mp3`    — SPACE Water-Shift Dodge (boot stepping in shallow puddle)
- *     * `public/audio/cane_thump.mp3`     — E Time-Stop Stomp (single solid heavy knock/thump)
+ *     * `public/audio/dodge_splash.mp3`   — SPACE Water-Shift Dodge (real shallow-puddle splash)
+ *     * `public/audio/cane_thump.mp3`     — E Time-Stop Stomp (UNTOUCHED single solid heavy knock)
  *     * `public/audio/umbrella_swish.mp3` — Left Click Attack (fast stick/racket air swish)
  * - Safe try/catch loader: if any file is absent, logs a single console warning naming the expected
- *   file and falls back strictly to a minimal muted filtered-noise burst (ZERO sci-fi oscillator sweeps!)
+ *   file and falls back strictly to a very short muted broadband splash/thump (ZERO sci-fi oscillator sweeps!)
  * - Preserves 3-tier Web Audio rain ambience (full outdoors, low-pass muffled inside windowed
  *   interiors such as Cathedral Nave, and 0% rain + subtle water drips underground)
  */
@@ -241,12 +241,12 @@ export class AudioEngine {
     this.playMutedNoise(0.11, 2100, 2.4, 0.2, 'bandpass');
   }
 
-  /** SPACE Water-Shift Dodge: `public/audio/puddle_step.mp3` */
+  /** SPACE Water-Shift Dodge: `public/audio/dodge_splash.mp3` */
   public playWaterShift(): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
-    if (this.playBufferClip('puddle_step', 0.95, 0.96 + Math.random() * 0.08)) return;
-    // Minimal muted splash-noise fallback only if clip is absent
-    this.playMutedNoise(0.18, 1700, 1.2, 0.2, 'bandpass');
+    if (this.playBufferClip('dodge_splash', 0.96, 0.96 + Math.random() * 0.08)) return;
+    // Very short muted broadband splash fallback only if clip is absent (ZERO oscillator chirps!)
+    this.playMutedNoise(0.16, 1500, 0.95, 0.18, 'bandpass');
   }
 
   /** E Time-Stop Stomp: `public/audio/cane_thump.mp3` (one single solid heavy knock/thump) */
@@ -315,7 +315,7 @@ export class AudioEngine {
 
   public playAqueousPhantom(): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
-    if (this.playBufferClip('puddle_step', 0.52, 0.78)) return;
+    if (this.playBufferClip('dodge_splash', 0.52, 0.78)) return;
     this.playMutedNoise(0.22, 920, 1.3, 0.14, 'bandpass');
   }
 

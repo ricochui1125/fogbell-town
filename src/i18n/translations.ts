@@ -3,11 +3,18 @@ import { DoorwayActionKind, KeybindAction, Language, ResolutionPreset } from '..
 export interface TranslationPack {
   gameTitle: string;
   protagonistName: string;
+  settingsTitle: string;
   tabs: {
     sound: string;
     display: string;
     resolution: string;
     keybinds: string;
+    language: string;
+  };
+  skillTooltips: {
+    skiff: string;
+    timeStop: string;
+    phantom: string;
   };
   soundMaster: string;
   soundSfx: string;
@@ -17,16 +24,16 @@ export interface TranslationPack {
   soundMutedOff: string;
   soundPreview: string;
   soundTestWhip: string;
-  soundTestPuddle: string;
+  soundTestSplash: string;
   soundTestThump: string;
-  displayLabel: string;
   displayDesc: string;
   fullscreen: string;
   windowed: string;
-  resolutionLabel: string;
   resolutionDesc: string;
   resolutionAuto: string;
   resolutionActivePrefix: string;
+  languageDesc: string;
+  languageActivePrefix: string;
   keybindHint: string;
   pressKey: string;
   restoreDefaults: string;
@@ -47,18 +54,25 @@ export interface TranslationPack {
 
 /**
  * STRICTLY SINGLE-LANGUAGE TRANSLATIONS:
- * When `lang === 'en'`, ONLY English text is rendered across HUD and Settings.
- * When `lang === 'zh'`, ONLY Simplified Chinese text is rendered across HUD and Settings.
+ * When `lang === 'en'`, ONLY English text is rendered across HUD, prompts, CD tooltips, and Settings.
+ * When `lang === 'zh'`, ONLY Simplified Chinese text is rendered across HUD, prompts, CD tooltips, and Settings.
  */
 export const TRANSLATIONS: Record<Language, TranslationPack> = {
   zh: {
     gameTitle: '雾钟镇：深渊挽歌',
     protagonistName: '格伦·温斯顿',
+    settingsTitle: '设置',
     tabs: {
       sound: '声音',
       display: '显示模式',
       resolution: '分辨率',
       keybinds: '按键',
+      language: '语言',
+    },
+    skillTooltips: {
+      skiff: '乘伞突进 · 30秒冷却',
+      timeStop: '敲伞时停 · 60秒冷却',
+      phantom: '化水虚影 · 120秒冷却',
     },
     soundMaster: '主音量',
     soundSfx: '音效音量',
@@ -68,17 +82,17 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     soundMutedOff: '开启',
     soundPreview: '音效试听',
     soundTestWhip: '挥伞',
-    soundTestPuddle: '踩水',
+    soundTestSplash: '水花',
     soundTestThump: '敲地',
-    displayLabel: '窗口与全屏切换',
-    displayDesc: '选择全屏沉浸游玩或窗口化显示',
+    displayDesc: '切换沉浸全屏模式或窗口化显示',
     fullscreen: '全屏',
     windowed: '窗口化',
-    resolutionLabel: '渲染分辨率预设',
-    resolutionDesc: '切换画布内部分辨率以平衡清晰度与流畅度',
+    resolutionDesc: '选择渲染分辨率预设或自动匹配当前屏幕',
     resolutionAuto: '自动',
-    resolutionActivePrefix: '当前渲染',
-    keybindHint: '点击按键槽位后按下任意键即可重新绑定',
+    resolutionActivePrefix: '当前输出',
+    languageDesc: '切换游戏界面、提示与菜单的显示语言',
+    languageActivePrefix: '当前语言',
+    keybindHint: '点击按键槽后按新键重绑',
     pressKey: '请按键…',
     restoreDefaults: '恢复默认',
     returnToGame: '返回',
@@ -94,7 +108,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     },
     fixedBindings: {
       leftClickKey: '左键',
-      leftClickLabel: '三连斜向横扫',
+      leftClickLabel: '三连收伞横扫',
       rightClickKey: '按住右键',
       rightClickLabel: '举伞防御 / 右键+左键重刺',
       escKey: 'ESC',
@@ -133,11 +147,18 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
   en: {
     gameTitle: 'Fogbell Town: Elegy of the Deep',
     protagonistName: 'Glenn Winston',
+    settingsTitle: 'SETTINGS',
     tabs: {
       sound: 'Sound',
       display: 'Display Mode',
       resolution: 'Resolution',
       keybinds: 'Keybinds',
+      language: 'Language',
+    },
+    skillTooltips: {
+      skiff: 'Umbrella Pogo Glide · 30s CD',
+      timeStop: 'Cane-Tap Time Stop · 60s CD',
+      phantom: 'Aqueous Phantom · 120s CD',
     },
     soundMaster: 'Master Volume',
     soundSfx: 'SFX Volume',
@@ -147,17 +168,17 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     soundMutedOff: 'On',
     soundPreview: 'Preview Clips',
     soundTestWhip: 'Swish',
-    soundTestPuddle: 'Puddle',
+    soundTestSplash: 'Splash',
     soundTestThump: 'Thump',
-    displayLabel: 'Screen Mode',
-    displayDesc: 'Toggle between immersive fullscreen and windowed mode',
+    displayDesc: 'Toggle between immersive fullscreen and windowed display',
     fullscreen: 'Fullscreen',
     windowed: 'Windowed',
-    resolutionLabel: 'Render Resolution',
     resolutionDesc: 'Choose an internal render preset or match your display automatically',
     resolutionAuto: 'Auto',
     resolutionActivePrefix: 'Active Output',
-    keybindHint: 'Click any slot below and press a new key to rebind',
+    languageDesc: 'Choose the display language for HUD, prompts, and menus',
+    languageActivePrefix: 'Current Language',
+    keybindHint: 'Click a slot and press any key to rebind',
     pressKey: 'Press key…',
     restoreDefaults: 'Restore Defaults',
     returnToGame: 'Return',
@@ -166,16 +187,16 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       moveRight: 'Move / Steer Right',
       jump: 'Jump / Umbrella Glide',
       dodge: 'Water-Shift Dodge',
-      skiff: 'Umbrella Skiff (30s)',
+      skiff: 'Umbrella Pogo (30s)',
       timeStop: 'Time Stop Stomp (60s)',
       phantom: 'Aqueous Phantom (120s)',
       interact: 'Enter / Exit Door',
     },
     fixedBindings: {
       leftClickKey: 'Left Click',
-      leftClickLabel: '3-Hit Umbrella Sweep',
+      leftClickLabel: '3-Hit Closed Sweep',
       rightClickKey: 'Right Click',
-      rightClickLabel: 'Hold Guard / RMB+LMB Thrust',
+      rightClickLabel: 'Hold Guard / Heavy Thrust',
       escKey: 'ESC',
       escLabel: 'Open / Close Settings',
     },

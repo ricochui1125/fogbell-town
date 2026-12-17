@@ -15,11 +15,14 @@ export interface HudCallbacks {
   onRebindKey: (action: KeybindAction, code: string) => void;
   onRestoreDefaults: () => void;
   onTestSound: (kind: 'whip' | 'splash' | 'stomp') => void;
+  onTriggerSkill: (action: 'skiff' | 'timeStop' | 'phantom') => void;
 }
 
-type SettingsTab = 'sound' | 'display' | 'resolution' | 'keybinds';
+type SettingsTab = 'sound' | 'display' | 'resolution' | 'keybinds' | 'language';
+type CdSkillKey = 'skiff' | 'timeStop' | 'phantom';
 
-const TAB_ORDER: SettingsTab[] = ['sound', 'display', 'resolution', 'keybinds'];
+const TAB_ORDER: SettingsTab[] = ['sound', 'display', 'resolution', 'keybinds', 'language'];
+const CD_SLOT_ORDER: CdSkillKey[] = ['skiff', 'timeStop', 'phantom'];
 
 const RESOLUTION_PRESETS: ResolutionPreset[] = [
   '1280x720',
@@ -39,14 +42,23 @@ const KEYBIND_ORDER: KeybindAction[] = [
   'interact',
 ];
 
+interface CdSlotRefs {
+  root: HTMLButtonElement;
+  mask: HTMLElement;
+  count: HTMLElement;
+  keyBadge: HTMLElement;
+  wasOnCooldown: boolean;
+}
+
 /**
- * Minimalist Top-Left HUD + Strict Single-Language 4-Tab Hunter's Settings Menu (`ESC`):
- * - In-Game HUD: Clean Top-Left panel ONLY showing Glenn Winston (`格伦·温斯顿` / `Glenn Winston`)
- *   and 3 Silver Pocket-Watch HP seals (NO stamina bar, NO bottom skill bar, NO weather buttons!)
- * - Settings Overlay (`ESC`): Renders over `public/assets/settings_bg.webp` (`1344x756` blank ornate shell)
- *   * Minimal `EN` / `中文` toggle pill seated neatly inside the blank top center parchment ribbon banner
- *   * Strictly ONE language at a time (`lang === 'en'` -> English ONLY; `lang === 'zh'` -> Simplified Chinese ONLY)
- *   * ONLY 4 left-side tabs: Sound (`声音`), Display Mode (`显示模式`), Resolution (`分辨率`), Keybinds (`按键`)
+ * Minimalist Top-Left HUD + Sleek Bottom-Center 3-Slot CD Row + Strict Single-Language 5-Tab Settings UI (`ESC`):
+ * - Top-Left HUD: Glenn Winston (`格伦·温斯顿` / `Glenn Winston`) + 3 Silver Pocket-Watch HP seals (NO stamina bar!)
+ * - Bottom-Center Skill Cooldown Row: 3 compact obsidian-glass slots (`S` 30s, `E` 60s, `Q` 120s) with crisp SVG icons,
+ *   vertical dark cooldown sweep mask, live integer countdown (`24s`), ready pulse animation, and dynamic keycap badges.
+ * - Settings Overlay (`ESC`): Renders over freshly generated `public/assets/settings_bg_5tab.webp` (`1344x756` ornate shell):
+ *   * Top cream parchment ribbon strictly displays ONLY the Settings title (`SETTINGS` or `设置`) — NO language pill on top!
+ *   * ONLY 5 left-side tabs: Sound (`声音`), Display Mode (`显示模式`), Resolution (`分辨率`), Keybinds (`按键`), Language (`语言`)
+ *   * Strictly ONE language at a time across 100% of HUD, prompts, CD tooltips, and Settings (`English` OR `简体中文`).
  */
 export class GameHUD {
   private readonly root: HTMLElement;
@@ -54,6 +66,8 @@ export class GameHUD {
 
   private readonly glennNameEl: HTMLElement;
   private readonly sealEls: HTMLElement[] = [];
+  private readonly cdSlots = new Map<CdSkillKey, CdSlotRefs>();
+
   private readonly doorPromptEl: HTMLElement;
   private readonly doorKeyEl: HTMLElement;
   private readonly doorActionEl: HTMLElement;
@@ -65,9 +79,8 @@ export class GameHUD {
 
   // Settings Overlay refs
   private readonly modalOverlayEl: HTMLElement;
+  private readonly ribbonTitleEl: HTMLElement;
   private readonly contentPaneEl: HTMLElement;
-  private readonly langEnBtn: HTMLButtonElement;
-  private readonly langZhBtn: HTMLButtonElement;
   private readonly returnLabelEl: HTMLElement;
   private readonly restoreLabelEl: HTMLElement;
   private readonly sidebarTabBtns = new Map<SettingsTab, HTMLButtonElement>();
@@ -99,6 +112,35 @@ export class GameHUD {
       </svg>
     `;
 
+    const skillIcons: Record<CdSkillKey, string> = {
+      // S: Inverted Open-Umbrella Pogo Skiff
+      skiff: `
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 6 V22" stroke="#e8d2a2" stroke-width="1.7" stroke-linecap="round" />
+          <path d="M16 6 C16 3.8, 19.6 3.8, 19.6 6.1" stroke="#e8d2a2" stroke-width="1.6" stroke-linecap="round" />
+          <path d="M5 17.5 C8.5 23.5, 23.5 23.5, 27 17.5 C23.8 19.2, 20.2 19.2, 16 17.8 C11.8 19.2, 8.2 19.2, 5 17.5 Z" fill="rgba(184,155,106,0.22)" stroke="#f0d9aa" stroke-width="1.5" stroke-linejoin="round" />
+          <path d="M8 26.2 H24" stroke="#b89b6a" stroke-width="1.15" stroke-linecap="round" stroke-dasharray="3 2.5" opacity="0.72" />
+        </svg>
+      `,
+      // E: Gentleman's Cane-Tap Time Stop (Pocket-Watch / Frozen Clock)
+      timeStop: `
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="16" cy="5.5" r="2" stroke="#e8d2a2" stroke-width="1.3" />
+          <circle cx="16" cy="17.5" r="9.6" fill="rgba(184,155,106,0.16)" stroke="#f0d9aa" stroke-width="1.55" />
+          <circle cx="16" cy="17.5" r="7" stroke="#b89b6a" stroke-width="0.9" stroke-dasharray="1.8 2" opacity="0.75" />
+          <path d="M16 12.2 V17.5 L20.2 20" stroke="#fff2d2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      `,
+      // Q: Aqueous Phantom Form (Translucent Water Droplet & Ripple)
+      phantom: `
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 5.5 C20.4 11.5, 22.8 15.6, 22.8 19.4 C22.8 23.3, 19.8 26.2, 16 26.2 C12.2 26.2, 9.2 23.3, 9.2 19.4 C9.2 15.6, 11.6 11.5, 16 5.5 Z" fill="rgba(196,220,242,0.2)" stroke="#dcecf8" stroke-width="1.55" stroke-linejoin="round" />
+          <path d="M13 18.8 C13 21.1, 14.4 22.7, 16.4 23" stroke="#ffffff" stroke-width="1.25" stroke-linecap="round" opacity="0.82" />
+          <ellipse cx="16" cy="27.2" rx="9" ry="1.8" stroke="#b89b6a" stroke-width="1" opacity="0.6" />
+        </svg>
+      `,
+    };
+
     this.root.innerHTML = `
       <svg width="0" height="0" style="position:absolute">
         <defs>
@@ -110,7 +152,7 @@ export class GameHUD {
         </defs>
       </svg>
 
-      <!-- Minimalist Top-Left HUD ONLY: Protagonist Name + 3 Silver Pocket-Watch HP Icons -->
+      <!-- Minimalist Top-Left HUD: Protagonist Name + 3 Silver Pocket-Watch HP Icons -->
       <section class="glenn-vitals">
         <div class="glenn-title" id="glenn-title">格伦·温斯顿</div>
         <div class="seal-row">
@@ -118,6 +160,22 @@ export class GameHUD {
           <div class="hp-seal intact" id="hp-seal-1">${sealSvg}</div>
           <div class="hp-seal intact" id="hp-seal-2">${sealSvg}</div>
         </div>
+      </section>
+
+      <!-- Minimal Sleek Bottom-Center Skill Cooldown Row: S (30s), E (60s), Q (120s) -->
+      <section class="skill-cd-row" id="skill-cd-row" aria-label="Skills">
+        ${CD_SLOT_ORDER.map(
+          (sk) => `
+            <button type="button" class="cd-slot ready" id="cd-slot-${sk}" data-skill="${sk}">
+              <span class="cd-icon-box">
+                ${skillIcons[sk]}
+                <span class="cd-mask" id="cd-mask-${sk}"></span>
+                <span class="cd-count" id="cd-count-${sk}"></span>
+              </span>
+              <kbd class="cd-key" id="cd-key-${sk}"></kbd>
+            </button>
+          `
+        ).join('')}
       </section>
 
       <!-- Subtle Auto-Fading Zone Arrival Title -->
@@ -134,23 +192,19 @@ export class GameHUD {
         <span class="door-sub" id="door-name"></span>
       </div>
 
-      <!-- High-Resolution 4-Tab Single-Language Hunter's Settings Overlay (ESC) -->
+      <!-- High-Resolution Original 5-Tab Single-Language Hunter's Settings Overlay (ESC) -->
       <div class="settings-overlay" id="settings-overlay">
-        <div class="hunter-settings-board" style="background-image: url('./assets/settings_bg.webp');" role="dialog" aria-modal="true" aria-label="Settings">
-          <!-- Minimal EN / 中文 Language Toggle Pill Seated Neatly Inside Top Center Parchment Ribbon -->
-          <div class="ribbon-lang-pill" role="group" aria-label="Language">
-            <button type="button" class="ribbon-lang-btn" id="lang-btn-en" data-lang="en">EN</button>
-            <span class="ribbon-lang-sep">/</span>
-            <button type="button" class="ribbon-lang-btn active" id="lang-btn-zh" data-lang="zh">中文</button>
-          </div>
+        <div class="hunter-settings-board" style="background-image: url('./assets/settings_bg_5tab.webp');" role="dialog" aria-modal="true" aria-label="Settings">
+          <!-- Top Center Parchment Ribbon: STRICTLY Settings Title ONLY (NO language toggle pill!) -->
+          <div class="ribbon-title" id="ribbon-title">设置</div>
 
-          <!-- ONLY 4 Left-Side Tabs Seated Inside the 4 Gothic Iron Slots -->
-          <div class="hunter-sidebar-4">
+          <!-- ONLY 5 Left-Side Tabs Seated Pixel-Accurately Inside the 5 Gothic Iron Slots -->
+          <div class="hunter-sidebar-5">
             ${TAB_ORDER.map(
               (tb, idx) => `
-                <button type="button" class="hunter-tab-4 ${idx === 0 ? 'active' : ''}" id="htab-${tb}" data-htab="${tb}">
-                  <span class="ht4-gem">✦</span>
-                  <span class="ht4-label" id="htab-label-${tb}"></span>
+                <button type="button" class="hunter-tab-5 ${idx === 0 ? 'active' : ''}" id="htab-${tb}" data-htab="${tb}">
+                  <span class="ht5-gem">✦</span>
+                  <span class="ht5-label" id="htab-label-${tb}"></span>
                 </button>
               `
             ).join('')}
@@ -179,6 +233,26 @@ export class GameHUD {
     for (let i = 0; i < 3; i++) {
       this.sealEls.push(this.root.querySelector(`#hp-seal-${i}`)!);
     }
+
+    for (const sk of CD_SLOT_ORDER) {
+      const slotEl = this.root.querySelector(`#cd-slot-${sk}`) as HTMLButtonElement;
+      const maskEl = this.root.querySelector(`#cd-mask-${sk}`) as HTMLElement;
+      const countEl = this.root.querySelector(`#cd-count-${sk}`) as HTMLElement;
+      const keyEl = this.root.querySelector(`#cd-key-${sk}`) as HTMLElement;
+      this.cdSlots.set(sk, {
+        root: slotEl,
+        mask: maskEl,
+        count: countEl,
+        keyBadge: keyEl,
+        wasOnCooldown: false,
+      });
+      slotEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        slotEl.blur();
+        this.cb.onTriggerSkill(sk);
+      });
+    }
+
     this.doorPromptEl = this.root.querySelector('#door-prompt')!;
     this.doorKeyEl = this.root.querySelector('#door-key')!;
     this.doorActionEl = this.root.querySelector('#door-action')!;
@@ -189,18 +263,10 @@ export class GameHUD {
     this.fadeCurtainEl = this.root.querySelector('#fade-curtain')!;
 
     this.modalOverlayEl = this.root.querySelector('#settings-overlay')!;
+    this.ribbonTitleEl = this.root.querySelector('#ribbon-title')!;
     this.contentPaneEl = this.root.querySelector('#hunter-central-panel')!;
-    this.langEnBtn = this.root.querySelector('#lang-btn-en') as HTMLButtonElement;
-    this.langZhBtn = this.root.querySelector('#lang-btn-zh') as HTMLButtonElement;
     this.returnLabelEl = this.root.querySelector('#hfoot-return-label')!;
     this.restoreLabelEl = this.root.querySelector('#hfoot-restore-label')!;
-
-    this.langEnBtn.addEventListener('click', () => {
-      this.cb.onChangeLanguage('en');
-    });
-    this.langZhBtn.addEventListener('click', () => {
-      this.cb.onChangeLanguage('zh');
-    });
 
     for (const tb of TAB_ORDER) {
       const btn = this.root.querySelector(`#htab-${tb}`) as HTMLButtonElement;
@@ -260,12 +326,55 @@ export class GameHUD {
       if (s.settingsOpen) this.renderSettingsPane();
     }
 
+    // 1. Top-Left 3 Silver Pocket-Watch HP seals
     for (let i = 0; i < this.sealEls.length; i++) {
       const intact = i < s.hpSeals;
       this.sealEls[i].classList.toggle('intact', intact);
       this.sealEls[i].classList.toggle('shattered', !intact);
     }
 
+    // 2. Minimal Bottom-Center 3-Slot Skill Cooldown Row (S 30s, E 60s, Q 120s)
+    for (const sk of CD_SLOT_ORDER) {
+      const refs = this.cdSlots.get(sk);
+      const info = s.skills.find((item) => item.action === sk);
+      if (!refs || !info) continue;
+
+      const keyCode = formatKeyCode(s.settings.keybinds[sk]);
+      if (refs.keyBadge.textContent !== keyCode) {
+        refs.keyBadge.textContent = keyCode;
+      }
+
+      const onCd = info.cooldown > 0.05;
+      const isActive = info.activeRemaining > 0.02;
+
+      if (refs.wasOnCooldown && !onCd) {
+        // Trigger brief crisp ready pulse animation as soon as cooldown finishes!
+        refs.root.classList.remove('ready-pulse');
+        void refs.root.offsetWidth;
+        refs.root.classList.add('ready-pulse');
+      }
+      refs.wasOnCooldown = onCd;
+
+      refs.root.classList.toggle('on-cd', onCd);
+      refs.root.classList.toggle('ready', !onCd);
+      refs.root.classList.toggle('is-active', isActive);
+
+      if (onCd) {
+        const pct = Math.min(100, Math.max(0, (info.cooldown / Math.max(1, info.maxCooldown)) * 100));
+        refs.mask.style.height = `${pct.toFixed(1)}%`;
+        const secLabel = `${Math.ceil(info.cooldown)}s`;
+        if (refs.count.textContent !== secLabel) {
+          refs.count.textContent = secLabel;
+        }
+      } else {
+        refs.mask.style.height = '0%';
+        if (refs.count.textContent !== '') {
+          refs.count.textContent = '';
+        }
+      }
+    }
+
+    // 3. Fade curtain & doorway prompt
     this.fadeCurtainEl.style.opacity = s.fadeOpacity.toFixed(3);
 
     if (s.nearbyDoorway && s.doorwayScreenPos && s.fadeOpacity < 0.2 && !s.settingsOpen) {
@@ -279,6 +388,7 @@ export class GameHUD {
       this.doorPromptEl.classList.remove('visible');
     }
 
+    // 4. Auto-fading zone arrival title
     const placeId = s.locationId === 'exterior' ? s.zoneId : s.locationId;
     const zoneKey = `${s.settings.language}:${placeId}`;
     if (zoneKey !== this.lastZoneKey && s.fadeOpacity < 0.25) {
@@ -295,6 +405,7 @@ export class GameHUD {
       }
     }
 
+    // 5. Settings modal open/close sync
     if (s.settingsOpen !== this.lastSettingsOpen) {
       this.lastSettingsOpen = s.settingsOpen;
       this.modalOverlayEl.classList.toggle('open', s.settingsOpen);
@@ -310,12 +421,15 @@ export class GameHUD {
   private syncLanguageChrome(): void {
     const lang: Language = this.lastSnap?.settings.language ?? 'zh';
     const t = TRANSLATIONS[lang];
-    this.langEnBtn.classList.toggle('active', lang === 'en');
-    this.langZhBtn.classList.toggle('active', lang === 'zh');
+    this.ribbonTitleEl.textContent = t.settingsTitle;
 
     for (const tb of TAB_ORDER) {
       const lbl = this.root.querySelector(`#htab-label-${tb}`);
       if (lbl) lbl.textContent = t.tabs[tb];
+    }
+    for (const sk of CD_SLOT_ORDER) {
+      const refs = this.cdSlots.get(sk);
+      if (refs) refs.root.title = t.skillTooltips[sk];
     }
     this.returnLabelEl.textContent = t.returnToGame;
     this.restoreLabelEl.textContent = t.restoreDefaults;
@@ -368,7 +482,7 @@ export class GameHUD {
             <span class="hp-label">${t.soundPreview}</span>
             <div class="hp-btn-row">
               <button type="button" class="hp-action-btn" id="btn-test-whip">${t.soundTestWhip}</button>
-              <button type="button" class="hp-action-btn" id="btn-test-splash">${t.soundTestPuddle}</button>
+              <button type="button" class="hp-action-btn" id="btn-test-splash">${t.soundTestSplash}</button>
               <button type="button" class="hp-action-btn" id="btn-test-stomp">${t.soundTestThump}</button>
             </div>
           </div>
@@ -431,8 +545,7 @@ export class GameHUD {
           this.renderSettingsPane();
         });
       });
-    } else {
-      // Tab 4: Keybinds (all 10 controls strictly in the active single language!)
+    } else if (this.activeTab === 'keybinds') {
       this.contentPaneEl.innerHTML = `
         <h3 class="hp-heading">✦ ${t.tabs.keybinds} ✦</h3>
         <div class="hp-keybind-grid">
@@ -462,6 +575,24 @@ export class GameHUD {
           this.listeningKeybind = btn.dataset.action as KeybindAction;
           this.renderSettingsPane();
         });
+      });
+    } else {
+      // Tab 5: Language (strictly inside Settings — NO top-ribbon pill!)
+      const activeLangName = lang === 'en' ? 'English' : '简体中文';
+      this.contentPaneEl.innerHTML = `
+        <h3 class="hp-heading">✦ ${t.tabs.language} ✦</h3>
+        <p class="hp-desc">${t.languageDesc}</p>
+        <div class="hp-choice-grid">
+          <button type="button" class="hp-choice-btn ${lang === 'en' ? 'active' : ''}" id="btn-lang-en">English</button>
+          <button type="button" class="hp-choice-btn ${lang === 'zh' ? 'active' : ''}" id="btn-lang-zh">简体中文</button>
+        </div>
+        <div class="hp-status-line">${t.languageActivePrefix}: <b>${activeLangName}</b></div>
+      `;
+      this.contentPaneEl.querySelector('#btn-lang-en')!.addEventListener('click', () => {
+        this.cb.onChangeLanguage('en');
+      });
+      this.contentPaneEl.querySelector('#btn-lang-zh')!.addEventListener('click', () => {
+        this.cb.onChangeLanguage('zh');
       });
     }
   }

@@ -189,6 +189,11 @@ export class Game25D {
         else if (kind === 'splash') this.audio.playWaterShift();
         else this.audio.playTimeStopTap();
       },
+      onTriggerSkill: (action) => {
+        this.audio.unlock();
+        if (this.settingsOpen || this.transitionPhase === 'out') return;
+        this.controller.triggerSkill(action);
+      },
     });
 
     for (let i = 0; i < 30; i++) {
