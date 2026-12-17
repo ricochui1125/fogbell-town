@@ -1,56 +1,51 @@
 # Fogbell Town — Elegy of the Deep (`雾钟镇：深渊挽歌`)
 
-A **2.5D Hand-Painted Gothic Soulslike Action-Adventure** inspired by *Hollow Knight: Silksong*, *Have a Nice Death*, and *Nine Sols (`九日`)* — built on a crisp **2x Retina Multi-Plane 2.5D Engine** with TypeScript, a **60 fps articulated Headless Gentleman cutout skeletal rig**, Web Audio foley + 3-tier rain acoustics, and an original 5-tab single-language Settings UI.
+A **2.5D Hand-Painted Gothic Soulslike Action-Adventure** inspired by *Hollow Knight: Silksong*, *Have a Nice Death*, and *Nine Sols (`九日`)* — built on a crisp **2x Retina Multi-Plane 2.5D Engine** with TypeScript, **14 expansive Hollow Knight-scale stages**, a **60 fps articulated Headless Gentleman cutout rig**, painterly transparent PNG slash VFX, **Black Victorian British Telephone Booth** checkpoints with Fast Travel, and a **Developer Mode (`F1` / `~`)**.
 
 **Play Live:** https://ricochui1125.github.io/fogbell-town/
 
 ---
 
-## Step 1 Architecture — World Map, Enterable Interiors & Character Moveset
+## Step 1 Architecture — 14-Stage World Graph, Checkpoints & Combat Kit
 
-### 1. High-Resolution 2.5D Hand-Painted Art (*Silksong* & *Nine Sols* Aesthetic)
-- **2x Retina Painted Gothic Architecture:** Hand-painted weathered ashlar stonework, carved archivolts, glowing **warm amber-gold Cathedral rose & lancet stained-glass windows**, dark oak double doors, oxidized copper gazebos, vintage wrought-iron streetlamps, and wet cobblestone reflections.
-- **Multi-Plane Parallax Depth & Clean Framing:** Distant moonlit coastal spires & overcast clouds → mid-background misty railings & lamps → main Gothic architecture plane → continuous flat wet cobblestone street with amber window & lamp reflections → slanted clear rainwater streaks and drifting crimson leaves (zero unwanted foreground grass or floating debug props).
-- **Strict Ground Anchoring (`groundY = 0`):** Continuous straight flat cobblestone road with zero floating platforms and zero clipping.
-- **Environment-Locked Weather:** Lighting and weather states (`Overcast Mist`, `Twilight`, `Stormy Full Moon`) are determined strictly by each Fogbell Town district with no manual weather toggles.
+### 1. Expansive 14-Stage Interconnected World (100% Hand-Painted Textures)
+Every stage is a spacious, self-contained side-scrolling stage (72m–132m wide) built strictly from hand-painted artwork (`贴图`) with centered `[F]` transitions on painted gates, oak doors, spiral stair doors, stone basement stairwells, ascending arches, and the altar water sluice:
 
-### 2. Interconnected Fogbell Town & 4 Enterable 2D Interiors (`F` Key)
-Approach enterable doors or the Reverse Aqueduct hatch to reveal a centered `[F]` prompt and transition via smooth fade-to-black:
-- **7 Exterior Districts:** Mist-Veiled Harbor & Pier, Flooded Cobblestone Avenue, Waterfront Copper Gazebo, Sanctum Cathedral Plaza, Reverse-Flow Aqueduct, Rusted Bell Tower, and Abyssal Cliff Overlook.
-- **Indoors with Windows** *(Sanctum Cathedral Nave, Abandoned Tenement, Rusted Bell Tower Belfry)*: 1:1 unblocked edge-to-edge floor traversal, door-aligned `[F]` exit prompt, rain visibly streaking outside behind glowing amber-gold/mullioned windows, and quiet low-pass muffled Web Audio rain (`BiquadFilterNode`).
-- **Windowless Underground** *(Subterranean Alchemical Lab)*: Zero rain visuals and **0% rain audio**, replaced by cavernous room tone and echoing ceiling water drips.
-- **Physical Umbrella Rain Deflection:** Holding the umbrella open (`Right Click`) naturally deflects falling diagonal rain off the black curved canopy into fine clear droplets, leaving a dry shelter zone beneath Glenn (zero fake white arc).
+- **Act I — Exterior Fogbell Town (Full Rain & Outdoor Acoustics)**
+  1. **Map 1 — Town Entry & Flooded Plaza (`110m`):** Starting plaza, pier gate to Map 2, east gate to Map 3 (space for Boss #1 *The Drowned Walker*).
+  2. **Map 2 — Harbor Pier (`96m`, Optional):** Rain-soaked timber pier decking, coastal warehouses & mist (Boss #2 *Barnacle-Clad Harbor Master*).
+  3. **Map 3 — Flooded Avenue & Tenement District (`124m`):** Long cobblestone avenue with oak doorway into Map 4 and east gate to Map 5.
+  4. **Map 4 — Mariners' Tenement (`72m`, Optional Windowed Interior):** Visible rain streaking outside windows + muffled low-pass rain audio (Boss #3 *Weeping Widow* & *Navigation Log* room).
+  5. **Map 5 — Sunken Fish Market & Reverse-Drain Plaza (`118m`):** Flooded market stalls & upward-flowing reverse drainage channels (Boss #4 *Goblin Shark Fiend* & *Shell Music Box*).
+  6. **Map 6 — Cathedral Grand Steps (`110m`):** Stormy moonlit brazier-lined approach to Sanctum Cathedral's Main Oak Doors (Boss #8 *Abyssal Bishop*).
+- **Sanctum Cathedral Interior — Central Hub & Upper Wings**
+  7. **Map 7 — Cathedral Main Nave (`132m`, Central Hub):** Expansive warm-amber stained-glass hall (muffled indoor rain) housing **all 5 Cathedral portals** — Far-West Oak Exit (Map 6), West-Center Spiral Stair Door (Map 8), Center-Right Stone Basement Stairwell (Map 10 — basement strictly inside Cathedral), East-Side Iron Door (Map 9), and East Ascending Arch guarded by Boss #9 (*Choir of Silent Bells*) to Map 13.
+  8. **Map 8 — Rusted Bell Tower (`76m`, Windowed Upper Interior):** Soaring storm-window belfry with colossal oxidized bronze fogbell centerpiece & Sister Serena's alcove.
+  9. **Map 9 — Crimson Reliquary (`82m`, Optional Windowless Interior):** 0% rain visuals & audio; coral-relic display vault (Boss #10 *Saint Vane*).
+- **Cathedral Basement Complex (Windowless — 0% Rain Visuals & Audio, Echoing Drips)**
+  10. **Map 10 — B1: Inverted Cistern (`112m`):** Vaulted stone cistern with upward drainpipes (Boss #5 *Amalgam of the Rejected*).
+  11. **Map 11 — B2: Distillation & Experimentation Labs (`118m`):** Boiling blood vats & surgical labs (Boss #6 *Chief Apothecary Malakor*).
+  12. **Map 12 — B3: Ten-Month Incubation Vault (`114m`):** Aging glass incubation cylinders & return stairwell shortcut back to Map 7 (Boss #7 *Ten-Month Twins*).
+- **Summit & Deepest Sub-Level**
+  13. **Map 13 — High Altar (`104m`, Open Shattered Roof):** Exposed to full-moon tempest rain; Pontiff Throne dais (Boss #11 *Sea-Abyss Pontiff*) & rear Water Sluice to Map 14.
+  14. **Map 14 — B4: Abyssal Reservoir (`116m`, Windowless Cavern):** Subterranean abyssal sea cavern housing the colossal shackled Old God (4 Endings & Boss #12 *Omen of the Deep*).
 
-### 3. Minimalist HUD, Bottom Skill CD Row & Single-Language 5-Tab Settings (`ESC`)
-- **Top-Left HUD:** Displays **Glenn Winston** (`格伦·温斯顿`) and **3 Silver Pocket-Watch HP Seals** (3 hits = death; **no stamina bar**, no manual weather toggles).
-- **Minimal Bottom-Center Skill Cooldown Row:** Compact obsidian-glass tray with antique gold/crimson hairline borders showing **3 slots** (`S` 30s, `E` 60s, `Q` 120s), dynamic keycap badges, custom icons, vertical dark cooldown masks with live integer countdown (`24s`), and a ready pulse animation when coming off cooldown.
-- **Original 5-Tab Single-Language Settings (`ESC`):** Framed in an original `1344×756` ornate crimson-and-obsidian UI shell (`public/assets/settings_bg_5tab.webp`). The top parchment ribbon displays strictly the Settings title (`SETTINGS` or `设置`) with no top language pill. Renders **strictly one language at a time** across 5 tabs: **Sound** (`声音`), **Display Mode** (`显示模式`), **Resolution** (`分辨率`), **Keybinds** (`按键`), and **Language** (`语言` — `English` / `简体中文`).
+### 2. Black British Telephone Booth Checkpoints & Fast Travel (`F`)
+- Hand-painted **Black Victorian British Telephone Booths** (`phone_booth_dormant.png` / `phone_booth_lit.png`) placed across all 14 stages.
+- **First `[F]`:** Illuminates the booth's glass in warm amber, sets respawn checkpoint, and restores all 3 Silver Pocket-Watch HP icons.
+- **Subsequent `[F]`:** Opens the single-language dark-obsidian **Telephone Booth Fast-Travel Menu** to warp with fade-to-black to any unlocked stage.
 
-### 4. Protagonist: Headless Gentleman Glenn Winston — 60 fps Articulated Cutout Rig
-Zero coded character blocks or stick-figure placeholders — Glenn is assembled from **12 freshly generated ink-painted transparent cutout PNGs** (`public/assets/rig/*.png`) driven by 60 fps analytical 2-bone IK limbs, damped floating spring physics, and unified offscreen compositing:
-- **Headless Silhouette:** Empty negative space above the crisp high-collared black Victorian coat holds only the floating glossy silk top hat (`hat.png`), small subtle gold-rimmed translucent monocle (`monocle.png`), and bold curled white-silver handlebar mustache (`mustache.png`) with secondary spring-inertia drift.
-- **Strict Closed-vs-Open Umbrella Rules:**
+### 3. Developer Mode (`F1` or `~`)
+- Toggles a minimal corner `DEV` badge (completely hidden when off):
+  - **All 14 Checkpoints Unlocked** inside the Fast-Travel Menu for instant warping to any map.
+  - **0s Skill Cooldowns** (`S`, `E`, `Q` stay clear/ready for instant testing).
+  - **Infinite Health** (zero HP loss).
 
-| Input | Action |
-| :--- | :--- |
-| **`A` / `D`** | Smooth 60 fps aristocratic stride with opposite-phase IK legs, trailing coat-tails, and rock-steady **closed** umbrella (zero jiggling) |
-| **`W`** | Mid-air jump tuck / coat billow / landing cushion, plus slow-fall **open** umbrella glide when holding `RMB` |
-| **`SPACE`** | **Water-Shift Dodge** — Dissolves into clear pale-silver rainwater droplets (full i-frames) playing `public/audio/dodge_splash.mp3` |
-| **`Left Click`** | **3-Hit Continuous Diagonal Light Combo (Umbrella Strictly CLOSED)** — Upward sweep → reverse downward cross-sweep → spinning finisher with ~45ms hit-stop, translucent pale-silver slash arcs & `public/audio/umbrella_swish.mp3` |
-| **`Hold Right Click`** | **Open Umbrella Guard** — 0.22s unfurling wind-up (interruptible before open), smooth 360° ground-clamped mouse aiming, natural rain deflection (zero white arc) |
-| **`Hold RMB + LMB`** | **Snap-Shut Heavy Fencing Thrust** — Snaps umbrella strictly closed into a lunging rapier thrust |
-| **`S`** | **Controllable Inverted Open-Umbrella Pogo Glide (`4.8s`, `30s` CD)** — **Open** inverted umbrella beneath boots in pogo-stick posture steered Left (`A`) and Right (`D`), invincible, zero white curve / yellow speed lines |
-| **`E`** | **Deliberate Umbrella-Tip Time Stop (`60s` CD)** — Readable `0.50s` stomp planting closed silver tip flush on `groundY` with untouched `public/audio/cane_thump.mp3`; 3s monochrome freeze with full-color Glenn & world-space frozen rain |
-| **`Q`** | **Aqueous Phantom (`120s` CD)** — Unified 50% opacity (`alpha = 0.5`) keeping 100% original full colors for 6s |
-| **`F`** | Enter / Exit nearby buildings and the underground alchemical lab hatch |
-| **`ESC`** | Open / Close 5-Tab Settings (`English` / `简体中文`) |
-
-### 5. Real AudioBuffer Foley Clips (`public/audio/`)
-`AudioEngine` loads MP3 clips via `fetch` + `decodeAudioData` with safe `try/catch` fallbacks:
-- `public/audio/dodge_splash.mp3` (`SPACE` Water-Shift Dodge)
-- `public/audio/cane_thump.mp3` (`E` Time-Stop Stomp — untouched)
-- `public/audio/umbrella_swish.mp3` (`Left Click` Umbrella Sweep)
-Replace any file in `public/audio/` directly to swap in custom studio recordings without code changes.
+### 4. Protagonist, Painterly Forward-Only Slash PNGs & Clean UI/Audio
+- **60 fps Articulated Headless Gentleman Rig (`public/assets/rig/*.png`):** Floating black top hat, subtle gold monocle, and white handlebar mustache with spring physics; strictly closed umbrella on Idle/Walk/3-Hit Light Combo/Heavy Thrust/`E` Stomp; open umbrella on `Hold RMB` Guard (360° ground-clamped) & player-steered `S` inverted pogo glide (`4.8s`); unified 50% full-color `Q` phantom.
+- **Painterly Transparent Slash PNGs (`public/assets/vfx/slash_*.png`):** Zero coded white curve strokes; strikes hit and render strictly **forward** in Glenn's facing direction (`x >= playerCenterX` facing right, `x <= playerCenterX` facing left) and preserve full world-space **Time-Stop (`E`) stacking** until simultaneous delayed execution.
+- **Clean HUD & 5-Tab Settings (`ESC`):** Top-left shows **only the 3 Silver Pocket-Watch HP icons** (no name text, no stamina bar); sleek bottom-center `S`/`E`/`Q` CD row; original 5-tab single-language Settings UI (`Sound`, `Display Mode`, `Resolution`, `Keybinds`, `Language`) with Preview Clips removed and no top language pill.
+- **Audio (`public/audio/`):** `SPACE` Water-Shift Dodge is **100% silent**; untouched `cane_thump.mp3` for `E` Time Stop; crisp `umbrella_swish.mp3` for `Left Click`; 3-tier Web Audio rain acoustics (outdoor / muffled windowed indoor / silent underground).
 
 ---
 

@@ -1,23 +1,19 @@
 import { AcousticEnvironment, GroundMaterial, SoundSettings, WeatherMode } from '../types/game';
 
-type FoleyClipKey = 'dodge_splash' | 'cane_thump' | 'umbrella_swish';
+type FoleyClipKey = 'cane_thump' | 'umbrella_swish';
 
 const FOLEY_PATHS: Record<FoleyClipKey, string> = {
-  dodge_splash: './audio/dodge_splash.mp3',
   cane_thump: './audio/cane_thump.mp3',
   umbrella_swish: './audio/umbrella_swish.mp3',
 };
 
 /**
- * Real Recorded Foley AudioBuffer Engine + 3-Tier Rain Acoustics:
- * - Loads real audio clips via `fetch` + `AudioContext.decodeAudioData`:
- *     * `public/audio/dodge_splash.mp3`   — SPACE Water-Shift Dodge (real shallow-puddle splash)
- *     * `public/audio/cane_thump.mp3`     — E Time-Stop Stomp (UNTOUCHED single solid heavy knock)
- *     * `public/audio/umbrella_swish.mp3` — Left Click Attack (fast stick/racket air swish)
- * - Safe try/catch loader: if any file is absent, logs a single console warning naming the expected
- *   file and falls back strictly to a very short muted broadband splash/thump (ZERO sci-fi oscillator sweeps!)
+ * AudioBuffer Foley Engine + 3-Tier Rain Acoustics:
+ * - `public/audio/cane_thump.mp3`     — E Time-Stop Stomp (UNTOUCHED!)
+ * - `public/audio/umbrella_swish.mp3` — Left Click Attack (fast stick/racket air swish)
+ * - SPACE Water-Shift Dodge is 100% SILENT (all dodge audio playback, loading, and fallback removed).
  * - Preserves 3-tier Web Audio rain ambience (full outdoors, low-pass muffled inside windowed
- *   interiors such as Cathedral Nave, and 0% rain + subtle water drips underground)
+ *   interiors, and 0% rain + subtle echoing water drips underground).
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -119,7 +115,7 @@ export class AudioEngine {
       this.rainGain.connect(this.rainBusGain);
       rainSrc.start();
 
-      // Subtle low-passed underground room tone (strictly muted outdoors; active in windowless underground lab)
+      // Subtle low-passed underground room tone (strictly muted outdoors; active in windowless interiors/basement)
       const roomSrc = this.ctx.createBufferSource();
       roomSrc.buffer = this.pinkNoiseBuffer;
       roomSrc.loop = true;
@@ -208,11 +204,12 @@ export class AudioEngine {
     }
 
     if (acoustic === 'underground') {
+      // Windowless interiors / Cathedral Basement / Abyssal Reservoir: strictly 0% rain audio!
       this.rainGain.gain.setTargetAtTime(0.0, now, 0.22);
       this.rainLowpass.frequency.setTargetAtTime(160, now, 0.22);
       this.undergroundToneGain.gain.setTargetAtTime(0.11, now, 0.32);
     } else if (acoustic === 'indoor_windowed') {
-      // Muffled low-pass indoor rain acoustics inside Cathedral Nave & Tenements
+      // Muffled low-pass indoor rain acoustics inside Cathedral Nave, Tenement & Bell Tower
       this.rainGain.gain.setTargetAtTime(baseRain * 0.28, now, 0.22);
       this.rainLowpass.frequency.setTargetAtTime(380, now, 0.22);
       this.undergroundToneGain.gain.setTargetAtTime(0.02, now, 0.3);
@@ -223,17 +220,16 @@ export class AudioEngine {
     }
   }
 
-  // === REAL RECORDED FOLEY CLIPS (WITH MINIMAL MUTED NOISE FALLBACKS — ZERO OSCILLATOR SWEEPS!) ===
+  // === REAL RECORDED FOLEY CLIPS ===
 
   /** Left Click Attack: `public/audio/umbrella_swish.mp3` */
   public playSlash(pitch = 1.0): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     if (this.playBufferClip('umbrella_swish', 0.92, pitch)) return;
-    // Minimal muted air-noise fallback only if clip is absent
     this.playMutedNoise(0.095, 1600 * pitch, 2.2, 0.18, 'bandpass');
   }
 
-  /** Hold RMB + LMB Snap-Shut Heavy Thrust: sharper playback of `umbrella_swish.mp3` + muted cloth snap */
+  /** Hold RMB + LMB Snap-Shut Heavy Thrust */
   public playSnapShutHeavyThrust(): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     this.playMutedNoise(0.032, 950, 1.4, 0.16, 'bandpass');
@@ -241,23 +237,19 @@ export class AudioEngine {
     this.playMutedNoise(0.11, 2100, 2.4, 0.2, 'bandpass');
   }
 
-  /** SPACE Water-Shift Dodge: `public/audio/dodge_splash.mp3` */
+  /** SPACE Water-Shift Dodge: 100% SILENT by design (no audio playback or fallback!) */
   public playWaterShift(): void {
-    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
-    if (this.playBufferClip('dodge_splash', 0.96, 0.96 + Math.random() * 0.08)) return;
-    // Very short muted broadband splash fallback only if clip is absent (ZERO oscillator chirps!)
-    this.playMutedNoise(0.16, 1500, 0.95, 0.18, 'bandpass');
+    // Intentionally silent
   }
 
-  /** E Time-Stop Stomp: `public/audio/cane_thump.mp3` (one single solid heavy knock/thump) */
+  /** E Time-Stop Stomp: `public/audio/cane_thump.mp3` (UNTOUCHED single solid heavy knock/thump) */
   public playTimeStopTap(): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
     if (this.playBufferClip('cane_thump', 1.0, 1.0)) return;
-    // Minimal muted low-pass thump fallback only if clip is absent
     this.playMutedNoise(0.09, 175, 0.8, 0.35, 'lowpass');
   }
 
-  // === SUBTLE NATURAL AMBIENT / INTERACTION FOLEY (NO SCI-FI OSCILLATORS!) ===
+  // === SUBTLE AMBIENT & INTERACTION FOLEY ===
 
   public playFootstep(mat: GroundMaterial, intensity = 1.0): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
@@ -315,8 +307,14 @@ export class AudioEngine {
 
   public playAqueousPhantom(): void {
     if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
-    if (this.playBufferClip('dodge_splash', 0.52, 0.78)) return;
-    this.playMutedNoise(0.22, 920, 1.3, 0.14, 'bandpass');
+    this.playMutedNoise(0.22, 920, 1.3, 0.12, 'bandpass');
+  }
+
+  public playCheckpointActivate(): void {
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    // Soft vintage brass phone-booth relay click + gentle warm lantern glass resonance
+    this.playMutedNoise(0.04, 1450, 2.2, 0.15, 'bandpass');
+    this.playMutedNoise(0.28, 440, 7.5, 0.11, 'bandpass');
   }
 
   public playDoorTransition(isHatch: boolean): void {

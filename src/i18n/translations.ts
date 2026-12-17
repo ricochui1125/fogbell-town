@@ -1,8 +1,14 @@
-import { DoorwayActionKind, KeybindAction, Language, ResolutionPreset } from '../types/game';
+import {
+  DoorwayActionKind,
+  KeybindAction,
+  Language,
+  ResolutionPreset,
+  StageActGroup,
+  StageId,
+} from '../types/game';
 
 export interface TranslationPack {
   gameTitle: string;
-  protagonistName: string;
   settingsTitle: string;
   tabs: {
     sound: string;
@@ -22,10 +28,6 @@ export interface TranslationPack {
   soundMute: string;
   soundMutedOn: string;
   soundMutedOff: string;
-  soundPreview: string;
-  soundTestWhip: string;
-  soundTestSplash: string;
-  soundTestThump: string;
   displayDesc: string;
   fullscreen: string;
   windowed: string;
@@ -48,19 +50,29 @@ export interface TranslationPack {
     escLabel: string;
   };
   doorActions: Record<DoorwayActionKind, string>;
-  places: Record<string, { title: string; subtitle: string }>;
-  doorTargets: Record<string, string>;
+  boothActivateAction: string;
+  boothTravelAction: string;
+  boothPropName: string;
+  fastTravelTitle: string;
+  fastTravelSubtitle: string;
+  fastTravelCurrent: string;
+  fastTravelDevNote: string;
+  fastTravelClose: string;
+  toastBoothActivated: string;
+  toastDevOn: string;
+  toastDevOff: string;
+  actGroups: Record<StageActGroup, string>;
+  stages: Record<StageId, { title: string; subtitle: string }>;
 }
 
 /**
  * STRICTLY SINGLE-LANGUAGE TRANSLATIONS:
- * When `lang === 'en'`, ONLY English text is rendered across HUD, prompts, CD tooltips, and Settings.
- * When `lang === 'zh'`, ONLY Simplified Chinese text is rendered across HUD, prompts, CD tooltips, and Settings.
+ * When `lang === 'en'`, ONLY English text is rendered across HUD, prompts, Fast Travel, and Settings.
+ * When `lang === 'zh'`, ONLY Simplified Chinese text is rendered across HUD, prompts, Fast Travel, and Settings.
  */
 export const TRANSLATIONS: Record<Language, TranslationPack> = {
   zh: {
     gameTitle: '雾钟镇：深渊挽歌',
-    protagonistName: '格伦·温斯顿',
     settingsTitle: '设置',
     tabs: {
       sound: '声音',
@@ -80,10 +92,6 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     soundMute: '静音',
     soundMutedOn: '已静音',
     soundMutedOff: '开启',
-    soundPreview: '音效试听',
-    soundTestWhip: '挥伞',
-    soundTestSplash: '水花',
-    soundTestThump: '敲地',
     displayDesc: '切换沉浸全屏模式或窗口化显示',
     fullscreen: '全屏',
     windowed: '窗口化',
@@ -104,7 +112,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: '乘伞突进（30秒）',
       timeStop: '敲伞时停（60秒）',
       phantom: '化水虚影（120秒）',
-      interact: '进入 / 离开建筑',
+      interact: '交互 / 切换区域',
     },
     fixedBindings: {
       leftClickKey: '左键',
@@ -117,36 +125,46 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     doorActions: {
       enter: '进入',
       exit: '离开',
-      descend: '潜入',
-      ascend: '返回地面',
+      descend: '下行至',
+      ascend: '登上',
+      travel: '前往',
     },
-    places: {
-      harbor: { title: '雾隐旧港与栈桥', subtitle: '海雾弥漫的潮湿木栈与旧港石堤' },
-      avenue: { title: '积水石板街与旧城区', subtitle: '三十年未曾停歇的温热暴雨' },
-      gazebo_walk: { title: '水岸长街与青铜凉亭', subtitle: '满月运河畔的氧化青铜喷泉穹顶' },
-      cathedral_plaza: { title: '圣所大教堂广场', subtitle: '风雨教会正门与琥珀金彩绘玻璃' },
-      aqueduct_row: { title: '逆流暗渠与炼金通道', subtitle: '违背重力向上奔涌的雨渠与地窖铁门' },
-      bell_tower: { title: '锈蚀钟楼与水车庭院', subtitle: '雨动水车与沉默的青铜雾钟' },
-      abyssal_cliff: { title: '深渊海崖观潮台', subtitle: '满月暴风之下的无尽深渊海' },
-      tenement_interior: { title: '废弃旧宅室内', subtitle: '高窗外雨声低沉 · 炉火余烬未熄' },
-      cathedral_nave: { title: '圣所大教堂 · 中殿', subtitle: '琥珀金彩窗映雨痕 · 圣坛静默无声' },
-      alchemical_lab: { title: '地下炼金实验室', subtitle: '无窗深层地窖 · 隔绝风雨仅闻滴水' },
-      bell_tower_interior: { title: '锈蚀钟楼内部', subtitle: '高窗风暴低鸣 · 古钟静悬高穹' },
+    boothActivateAction: '激活',
+    boothTravelAction: '传送',
+    boothPropName: '黑色英式电话亭',
+    fastTravelTitle: '电话亭快速传送',
+    fastTravelSubtitle: '选择已激活的黑色电话亭即可立刻前往',
+    fastTravelCurrent: '当前位置',
+    fastTravelDevNote: '开发者模式已启用 · 全部 14 处电话亭已解锁',
+    fastTravelClose: '关闭',
+    toastBoothActivated: '黑色电话亭已激活 · 重生点已记录 · 生命已恢复',
+    toastDevOn: '开发者模式已开启（全传送点 · 无冷却 · 无限生命）',
+    toastDevOff: '开发者模式已关闭',
+    actGroups: {
+      act1: '第一幕 · 雾钟镇外城',
+      cathedral: '圣所大教堂 · 主殿与上层',
+      basement: '大教堂地下建筑群',
+      summit: '至高圣坛与最深处',
     },
-    doorTargets: {
-      tenement: '废弃旧宅',
-      cathedral: '圣所大教堂',
-      lab: '地下炼金实验室',
-      belltower: '锈蚀钟楼',
-      avenue: '积水石板街',
-      plaza: '圣所大教堂广场',
-      aqueduct: '逆流暗渠',
-      courtyard: '钟楼庭院',
+    stages: {
+      map1_entry_plaza: { title: '镇口积水广场', subtitle: '永不停歇的温热暴雨笼罩着雾钟镇入口' },
+      map2_harbor_pier: { title: '雾隐旧港栈桥', subtitle: '海雾深处潮湿腐朽的旧码头与木栈道' },
+      map3_flooded_avenue: { title: '积水石板街与旧宅区', subtitle: '废弃的维多利亚连排公寓与湿滑石板大道' },
+      map4_mariners_tenement: { title: '旧水手公寓', subtitle: '窗外暴雨绵绵 · 室内余烬微明' },
+      map5_fish_market: { title: '下沉鱼市与逆流排水广场', subtitle: '排水暗渠正违背重力朝大教堂方向涌流' },
+      map6_cathedral_steps: { title: '大教堂石阶广场', subtitle: '满月风暴下的圣所大教堂宏伟正门' },
+      map7_cathedral_nave: { title: '圣所大教堂 · 主殿', subtitle: '琥珀金彩窗映雨痕 · 通往钟楼、圣物室与地窖的中枢大厅' },
+      map8_bell_tower: { title: '锈蚀钟楼', subtitle: '高窗风暴低鸣 · 氧化青铜巨钟悬于穹顶' },
+      map9_crimson_reliquary: { title: '绯红圣物室', subtitle: '隔绝风雨的无窗秘窟 · 尘封的珊瑚圣器与早期档案' },
+      map10_b1_cistern: { title: 'B1 · 逆流蓄水池', subtitle: '大教堂地底无窗水库 · 逆流排水管轰鸣低回' },
+      map11_b2_labs: { title: 'B2 · 炼金与人体实验区', subtitle: '沸腾的神血蒸馏罐与冰冷的炼金手术廊' },
+      map12_b3_vault: { title: 'B3 · 十月培养库', subtitle: '排列着十月陈酿玻璃培养柱的幽暗地下长廊' },
+      map13_high_altar: { title: '至高圣坛', subtitle: '碎裂穹顶直面满月狂风骤雨 · 教皇王座屹立其上' },
+      map14_b4_reservoir: { title: 'B4 · 深渊水库', subtitle: '圣坛正下方的幽深海窟 · 符文锁链束缚着沉眠古神' },
     },
   },
   en: {
     gameTitle: 'Fogbell Town: Elegy of the Deep',
-    protagonistName: 'Glenn Winston',
     settingsTitle: 'SETTINGS',
     tabs: {
       sound: 'Sound',
@@ -166,10 +184,6 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     soundMute: 'Mute Audio',
     soundMutedOn: 'Muted',
     soundMutedOff: 'On',
-    soundPreview: 'Preview Clips',
-    soundTestWhip: 'Swish',
-    soundTestSplash: 'Splash',
-    soundTestThump: 'Thump',
     displayDesc: 'Toggle between immersive fullscreen and windowed display',
     fullscreen: 'Fullscreen',
     windowed: 'Windowed',
@@ -190,7 +204,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: 'Umbrella Pogo (30s)',
       timeStop: 'Time Stop Stomp (60s)',
       phantom: 'Aqueous Phantom (120s)',
-      interact: 'Enter / Exit Door',
+      interact: 'Interact / Travel',
     },
     fixedBindings: {
       leftClickKey: 'Left Click',
@@ -202,32 +216,43 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     },
     doorActions: {
       enter: 'Enter',
-      exit: 'Exit',
-      descend: 'Descend',
-      ascend: 'Ascend',
+      exit: 'Exit to',
+      descend: 'Descend to',
+      ascend: 'Ascend to',
+      travel: 'Proceed to',
     },
-    places: {
-      harbor: { title: 'Mist-Veiled Harbor & Pier', subtitle: 'Damp Timber Walkways & Old Sea Quay' },
-      avenue: { title: 'Flooded Cobblestone Avenue', subtitle: 'Thirty Years of Endless Warm Rain' },
-      gazebo_walk: { title: 'Waterfront Copper Gazebo', subtitle: 'Verdigris Dome & Moonlit Canal Fountain' },
-      cathedral_plaza: { title: 'Sanctum Cathedral Plaza', subtitle: 'Wind & Rain Church & Amber Stained Glass' },
-      aqueduct_row: { title: 'Reverse-Flow Aqueduct', subtitle: 'Upward-Rushing Canals & Cellar Hatch' },
-      bell_tower: { title: 'Rusted Bell Tower', subtitle: 'Rain-Driven Waterwheel & Bronze Fogbell' },
-      abyssal_cliff: { title: 'Abyssal Cliff Overlook', subtitle: 'Tempestuous Sea Beneath the Full Moon' },
-      tenement_interior: { title: 'Abandoned Tenement', subtitle: 'Muffled Storm Outside & Dying Hearth Embers' },
-      cathedral_nave: { title: 'Sanctum Cathedral Nave', subtitle: 'Amber Stained Glass in Muffled Rain' },
-      alchemical_lab: { title: 'Subterranean Alchemical Lab', subtitle: 'Windowless Vault Silent of Rain' },
-      bell_tower_interior: { title: 'Rusted Bell Tower Belfry', subtitle: 'Muffled Storm Wind & Silent Bronze Bell' },
+    boothActivateAction: 'Activate',
+    boothTravelAction: 'Fast Travel',
+    boothPropName: 'Black Telephone Booth',
+    fastTravelTitle: 'TELEPHONE BOOTH FAST TRAVEL',
+    fastTravelSubtitle: 'Select an unlocked telephone booth to travel immediately',
+    fastTravelCurrent: 'Current',
+    fastTravelDevNote: 'Developer Mode Active · All 14 Telephone Booths Unlocked',
+    fastTravelClose: 'Close',
+    toastBoothActivated: 'Telephone Booth Activated · Checkpoint Saved & Health Restored',
+    toastDevOn: 'Developer Mode Enabled (All Booths · 0s CD · Infinite HP)',
+    toastDevOff: 'Developer Mode Disabled',
+    actGroups: {
+      act1: 'Act I · Exterior Fogbell Town',
+      cathedral: 'Sanctum Cathedral · Hub & Upper Wings',
+      basement: 'Cathedral Basement Complex',
+      summit: 'Summit & Abyssal Depths',
     },
-    doorTargets: {
-      tenement: 'Abandoned Tenement',
-      cathedral: 'Sanctum Cathedral',
-      lab: 'Alchemical Lab',
-      belltower: 'Rusted Bell Tower',
-      avenue: 'Cobblestone Avenue',
-      plaza: 'Cathedral Plaza',
-      aqueduct: 'Reverse Aqueduct',
-      courtyard: 'Bell Courtyard',
+    stages: {
+      map1_entry_plaza: { title: 'Town Entry & Flooded Plaza', subtitle: 'Thirty Years of Endless Warm Coastal Rain' },
+      map2_harbor_pier: { title: 'Harbor Pier', subtitle: 'Rain-Soaked Timber Docks Shrouded in Sea Mist' },
+      map3_flooded_avenue: { title: 'Flooded Avenue & Tenements', subtitle: 'Drenched Cobblestone Street & Abandoned Lodgings' },
+      map4_mariners_tenement: { title: "Mariners' Tenement", subtitle: 'Muffled Storm Outside & Dying Hearth Embers' },
+      map5_fish_market: { title: 'Sunken Fish Market & Reverse Drains', subtitle: 'Drainage Channels Flowing Upward Toward the Cathedral' },
+      map6_cathedral_steps: { title: 'Cathedral Grand Steps', subtitle: 'Tempestuous Moonlit Approach to Sanctum Cathedral' },
+      map7_cathedral_nave: { title: 'Cathedral Main Nave', subtitle: 'Amber Stained Glass in Muffled Rain · Central Hub Hall' },
+      map8_bell_tower: { title: 'Rusted Bell Tower', subtitle: 'Storm-Lashed Belfry & Silent Oxidized Bronze Fogbell' },
+      map9_crimson_reliquary: { title: 'Crimson Reliquary', subtitle: 'Windowless Vault of Calcified Coral & Early Archives' },
+      map10_b1_cistern: { title: 'B1: Inverted Cistern', subtitle: 'Windowless Subterranean Vault & Upward Drainpipes' },
+      map11_b2_labs: { title: 'B2: Distillation & Experimentation Labs', subtitle: 'Boiling God-Blood Vats & Forgotten Surgical Wards' },
+      map12_b3_vault: { title: 'B3: Ten-Month Incubation Vault', subtitle: 'Arched Crypt Lined with Aging Glass Cylinders' },
+      map13_high_altar: { title: 'High Altar', subtitle: 'Shattered Vault Open to the Stormy Full Moon' },
+      map14_b4_reservoir: { title: 'B4: Abyssal Reservoir', subtitle: 'Subterranean Sea Cavern of the Chained Old God' },
     },
   },
 };

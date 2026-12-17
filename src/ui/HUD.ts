@@ -4,17 +4,22 @@ import {
   Language,
   ResolutionPreset,
   SoundSettings,
+  StageActGroup,
+  StageId,
 } from '../types/game';
+import { ALL_CHECKPOINTS, STAGES } from '../world/WorldStages';
 import { TRANSLATIONS, formatKeyCode, formatResolutionLabel } from '../i18n/translations';
 
 export interface HudCallbacks {
   onToggleSettings: (open?: boolean) => void;
+  onCloseFastTravel: () => void;
+  onFastTravelToBooth: (boothId: string) => void;
+  onToggleDevMode: () => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeSound: (partial: Partial<SoundSettings>) => void;
   onChangeResolution: (res: ResolutionPreset) => void;
   onRebindKey: (action: KeybindAction, code: string) => void;
   onRestoreDefaults: () => void;
-  onTestSound: (kind: 'whip' | 'splash' | 'stomp') => void;
   onTriggerSkill: (action: 'skiff' | 'timeStop' | 'phantom') => void;
 }
 
@@ -23,6 +28,7 @@ type CdSkillKey = 'skiff' | 'timeStop' | 'phantom';
 
 const TAB_ORDER: SettingsTab[] = ['sound', 'display', 'resolution', 'keybinds', 'language'];
 const CD_SLOT_ORDER: CdSkillKey[] = ['skiff', 'timeStop', 'phantom'];
+const ACT_GROUP_ORDER: StageActGroup[] = ['act1', 'cathedral', 'basement', 'summit'];
 
 const RESOLUTION_PRESETS: ResolutionPreset[] = [
   '1280x720',
@@ -51,22 +57,21 @@ interface CdSlotRefs {
 }
 
 /**
- * Minimalist Top-Left HUD + Sleek Bottom-Center 3-Slot CD Row + Strict Single-Language 5-Tab Settings UI (`ESC`):
- * - Top-Left HUD: Glenn Winston (`格伦·温斯顿` / `Glenn Winston`) + 3 Silver Pocket-Watch HP seals (NO stamina bar!)
- * - Bottom-Center Skill Cooldown Row: 3 compact obsidian-glass slots (`S` 30s, `E` 60s, `Q` 120s) with crisp SVG icons,
- *   vertical dark cooldown sweep mask, live integer countdown (`24s`), ready pulse animation, and dynamic keycap badges.
- * - Settings Overlay (`ESC`): Renders over freshly generated `public/assets/settings_bg_5tab.webp` (`1344x756` ornate shell):
- *   * Top cream parchment ribbon strictly displays ONLY the Settings title (`SETTINGS` or `设置`) — NO language pill on top!
- *   * ONLY 5 left-side tabs: Sound (`声音`), Display Mode (`显示模式`), Resolution (`分辨率`), Keybinds (`按键`), Language (`语言`)
- *   * Strictly ONE language at a time across 100% of HUD, prompts, CD tooltips, and Settings (`English` OR `简体中文`).
+ * Minimalist HUD + Bottom Skill CD Row + Telephone Booth Fast-Travel Menu + 5-Tab Settings UI (`ESC`):
+ * - Top-Left HUD: ONLY the 3 Silver Pocket-Watch HP Icons (character name removed; NO stamina bar!).
+ * - Minimal Corner `DEV` Indicator: visible ONLY when Developer Mode (`F1` / `~`) is active; hidden when off.
+ * - Bottom-Center Skill Cooldown Row: 3 slots (`S` 30s, `E` 60s, `Q` 120s; 0s clear/ready in Dev Mode).
+ * - Telephone Booth Fast-Travel Modal: clean single-language dark-obsidian overlay listing all unlocked booths.
+ * - 5-Tab Single-Language Settings (`ESC`): NO Preview Clips buttons, NO top language pill, strictly 1 language at a time.
  */
 export class GameHUD {
   private readonly root: HTMLElement;
   private readonly cb: HudCallbacks;
 
-  private readonly glennNameEl: HTMLElement;
   private readonly sealEls: HTMLElement[] = [];
   private readonly cdSlots = new Map<CdSkillKey, CdSlotRefs>();
+  private readonly devBadgeEl: HTMLButtonElement;
+  private readonly toastEl: HTMLElement;
 
   private readonly doorPromptEl: HTMLElement;
   private readonly doorKeyEl: HTMLElement;
@@ -76,6 +81,13 @@ export class GameHUD {
   private readonly zoneMainEl: HTMLElement;
   private readonly zoneSubEl: HTMLElement;
   private readonly fadeCurtainEl: HTMLElement;
+
+  // Telephone Booth Fast-Travel Overlay
+  private readonly travelOverlayEl: HTMLElement;
+  private readonly travelTitleEl: HTMLElement;
+  private readonly travelSubEl: HTMLElement;
+  private readonly travelListEl: HTMLElement;
+  private readonly travelCloseLabelEl: HTMLElement;
 
   // Settings Overlay refs
   private readonly modalOverlayEl: HTMLElement;
@@ -89,7 +101,9 @@ export class GameHUD {
   public listeningKeybind: KeybindAction | null = null;
   private lastLang: Language | null = null;
   private lastSettingsOpen = false;
-  private lastZoneKey = '';
+  private lastTravelOpen = false;
+  private lastStageKey = '';
+  private lastToastText = '';
   private zoneHideTimer: number | null = null;
   private lastSnap: HudSnapshot | null = null;
 
@@ -113,7 +127,6 @@ export class GameHUD {
     `;
 
     const skillIcons: Record<CdSkillKey, string> = {
-      // S: Inverted Open-Umbrella Pogo Skiff
       skiff: `
         <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <path d="M16 6 V22" stroke="#e8d2a2" stroke-width="1.7" stroke-linecap="round" />
@@ -122,7 +135,6 @@ export class GameHUD {
           <path d="M8 26.2 H24" stroke="#b89b6a" stroke-width="1.15" stroke-linecap="round" stroke-dasharray="3 2.5" opacity="0.72" />
         </svg>
       `,
-      // E: Gentleman's Cane-Tap Time Stop (Pocket-Watch / Frozen Clock)
       timeStop: `
         <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <circle cx="16" cy="5.5" r="2" stroke="#e8d2a2" stroke-width="1.3" />
@@ -131,7 +143,6 @@ export class GameHUD {
           <path d="M16 12.2 V17.5 L20.2 20" stroke="#fff2d2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       `,
-      // Q: Aqueous Phantom Form (Translucent Water Droplet & Ripple)
       phantom: `
         <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <path d="M16 5.5 C20.4 11.5, 22.8 15.6, 22.8 19.4 C22.8 23.3, 19.8 26.2, 16 26.2 C12.2 26.2, 9.2 23.3, 9.2 19.4 C9.2 15.6, 11.6 11.5, 16 5.5 Z" fill="rgba(196,220,242,0.2)" stroke="#dcecf8" stroke-width="1.55" stroke-linejoin="round" />
@@ -152,15 +163,20 @@ export class GameHUD {
         </defs>
       </svg>
 
-      <!-- Minimalist Top-Left HUD: Protagonist Name + 3 Silver Pocket-Watch HP Icons -->
-      <section class="glenn-vitals">
-        <div class="glenn-title" id="glenn-title">格伦·温斯顿</div>
+      <!-- Minimalist Top-Left HUD: ONLY the 3 Silver Pocket-Watch HP Icons (NO name text, NO stamina bar!) -->
+      <section class="glenn-vitals" aria-label="Health">
         <div class="seal-row">
           <div class="hp-seal intact" id="hp-seal-0">${sealSvg}</div>
           <div class="hp-seal intact" id="hp-seal-1">${sealSvg}</div>
           <div class="hp-seal intact" id="hp-seal-2">${sealSvg}</div>
         </div>
       </section>
+
+      <!-- Minimal Corner DEV Badge (strictly hidden when Developer Mode is OFF) -->
+      <button type="button" class="dev-badge" id="dev-badge" title="F1">DEV</button>
+
+      <!-- Subtle Toast Notification (Checkpoint Activation / Dev Mode Toggle) -->
+      <div class="hud-toast" id="hud-toast"></div>
 
       <!-- Minimal Sleek Bottom-Center Skill Cooldown Row: S (30s), E (60s), Q (120s) -->
       <section class="skill-cd-row" id="skill-cd-row" aria-label="Skills">
@@ -178,24 +194,40 @@ export class GameHUD {
         ).join('')}
       </section>
 
-      <!-- Subtle Auto-Fading Zone Arrival Title -->
+      <!-- Subtle Auto-Fading Stage Arrival Title -->
       <div class="zone-title-fade" id="zone-title-fade">
         <div class="zone-title-main" id="zone-title-main"></div>
         <div class="zone-title-rule"></div>
         <div class="zone-title-sub" id="zone-title-sub"></div>
       </div>
 
-      <!-- Minimal Floating Doorway Prompt Centered Directly on Enterable/Exit Doors -->
+      <!-- Minimal Floating Prompt Centered Dead-On Actual Doors, Gates, Stairwells & Telephone Booths -->
       <div class="door-prompt" id="door-prompt">
         <span class="door-key" id="door-key">F</span>
         <span id="door-action"></span>
         <span class="door-sub" id="door-name"></span>
       </div>
 
+      <!-- Dark-Obsidian Single-Language Telephone Booth Fast-Travel Overlay -->
+      <div class="fast-travel-overlay" id="fast-travel-overlay">
+        <div class="fast-travel-panel" role="dialog" aria-modal="true" aria-label="Fast Travel">
+          <div class="ft-header">
+            <h2 class="ft-title" id="ft-title"></h2>
+            <p class="ft-sub" id="ft-sub"></p>
+          </div>
+          <div class="ft-list" id="ft-list"></div>
+          <div class="ft-footer">
+            <button type="button" class="hf-btn" id="ft-close-btn">
+              <kbd>ESC</kbd><span id="ft-close-label"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- High-Resolution Original 5-Tab Single-Language Hunter's Settings Overlay (ESC) -->
       <div class="settings-overlay" id="settings-overlay">
         <div class="hunter-settings-board" style="background-image: url('./assets/settings_bg_5tab.webp');" role="dialog" aria-modal="true" aria-label="Settings">
-          <!-- Top Center Parchment Ribbon: STRICTLY Settings Title ONLY (NO language toggle pill!) -->
+          <!-- Top Center Parchment Ribbon: STRICTLY Settings Title ONLY -->
           <div class="ribbon-title" id="ribbon-title">设置</div>
 
           <!-- ONLY 5 Left-Side Tabs Seated Pixel-Accurately Inside the 5 Gothic Iron Slots -->
@@ -225,14 +257,22 @@ export class GameHUD {
         </div>
       </div>
 
-      <!-- Smooth Fade-to-Black Interior Transition Curtain -->
+      <!-- Smooth Fade-to-Black Stage Transition Curtain -->
       <div class="fade-curtain" id="fade-curtain"></div>
     `;
 
-    this.glennNameEl = this.root.querySelector('#glenn-title')!;
     for (let i = 0; i < 3; i++) {
       this.sealEls.push(this.root.querySelector(`#hp-seal-${i}`)!);
     }
+
+    this.devBadgeEl = this.root.querySelector('#dev-badge') as HTMLButtonElement;
+    this.devBadgeEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.devBadgeEl.blur();
+      this.cb.onToggleDevMode();
+    });
+
+    this.toastEl = this.root.querySelector('#hud-toast')!;
 
     for (const sk of CD_SLOT_ORDER) {
       const slotEl = this.root.querySelector(`#cd-slot-${sk}`) as HTMLButtonElement;
@@ -261,6 +301,20 @@ export class GameHUD {
     this.zoneMainEl = this.root.querySelector('#zone-title-main')!;
     this.zoneSubEl = this.root.querySelector('#zone-title-sub')!;
     this.fadeCurtainEl = this.root.querySelector('#fade-curtain')!;
+
+    this.travelOverlayEl = this.root.querySelector('#fast-travel-overlay')!;
+    this.travelTitleEl = this.root.querySelector('#ft-title')!;
+    this.travelSubEl = this.root.querySelector('#ft-sub')!;
+    this.travelListEl = this.root.querySelector('#ft-list')!;
+    this.travelCloseLabelEl = this.root.querySelector('#ft-close-label')!;
+    this.root.querySelector('#ft-close-btn')!.addEventListener('click', () => {
+      this.cb.onCloseFastTravel();
+    });
+    this.travelOverlayEl.addEventListener('click', (e) => {
+      if (e.target === this.travelOverlayEl) {
+        this.cb.onCloseFastTravel();
+      }
+    });
 
     this.modalOverlayEl = this.root.querySelector('#settings-overlay')!;
     this.ribbonTitleEl = this.root.querySelector('#ribbon-title')!;
@@ -320,20 +374,31 @@ export class GameHUD {
     const t = TRANSLATIONS[s.settings.language];
     if (this.lastLang !== s.settings.language) {
       this.lastLang = s.settings.language;
-      this.glennNameEl.textContent = t.protagonistName;
       document.title = t.gameTitle;
       this.syncLanguageChrome();
       if (s.settingsOpen) this.renderSettingsPane();
+      if (s.fastTravelOpen) this.renderFastTravelPane();
     }
 
-    // 1. Top-Left 3 Silver Pocket-Watch HP seals
+    // 1. Top-Left 3 Silver Pocket-Watch HP seals ONLY
     for (let i = 0; i < this.sealEls.length; i++) {
       const intact = i < s.hpSeals;
       this.sealEls[i].classList.toggle('intact', intact);
       this.sealEls[i].classList.toggle('shattered', !intact);
     }
 
-    // 2. Minimal Bottom-Center 3-Slot Skill Cooldown Row (S 30s, E 60s, Q 120s)
+    // 2. Developer Mode minimal corner badge (completely hidden when OFF)
+    this.devBadgeEl.classList.toggle('active', s.devMode);
+
+    // 3. Brief feedback toast
+    const toastVal = s.toastText ?? '';
+    if (toastVal !== this.lastToastText) {
+      this.lastToastText = toastVal;
+      this.toastEl.textContent = toastVal;
+      this.toastEl.classList.toggle('visible', toastVal.length > 0);
+    }
+
+    // 4. Minimal Bottom-Center 3-Slot Skill Cooldown Row (S 30s, E 60s, Q 120s — 0s in Dev Mode!)
     for (const sk of CD_SLOT_ORDER) {
       const refs = this.cdSlots.get(sk);
       const info = s.skills.find((item) => item.action === sk);
@@ -344,11 +409,10 @@ export class GameHUD {
         refs.keyBadge.textContent = keyCode;
       }
 
-      const onCd = info.cooldown > 0.05;
+      const onCd = !s.devMode && info.cooldown > 0.05;
       const isActive = info.activeRemaining > 0.02;
 
       if (refs.wasOnCooldown && !onCd) {
-        // Trigger brief crisp ready pulse animation as soon as cooldown finishes!
         refs.root.classList.remove('ready-pulse');
         void refs.root.offsetWidth;
         refs.root.classList.add('ready-pulse');
@@ -374,26 +438,25 @@ export class GameHUD {
       }
     }
 
-    // 3. Fade curtain & doorway prompt
+    // 5. Fade curtain & world prompt centered directly on portal / telephone booth
     this.fadeCurtainEl.style.opacity = s.fadeOpacity.toFixed(3);
 
-    if (s.nearbyDoorway && s.doorwayScreenPos && s.fadeOpacity < 0.2 && !s.settingsOpen) {
+    if (s.nearbyPrompt && s.fadeOpacity < 0.2 && !s.settingsOpen && !s.fastTravelOpen) {
       this.doorKeyEl.textContent = formatKeyCode(s.settings.keybinds.interact);
-      this.doorActionEl.textContent = t.doorActions[s.nearbyDoorway.actionKind];
-      this.doorNameEl.textContent = t.doorTargets[s.nearbyDoorway.targetNameKey] ?? '';
-      this.doorPromptEl.style.left = `${Math.round(s.doorwayScreenPos.x)}px`;
-      this.doorPromptEl.style.top = `${Math.round(s.doorwayScreenPos.y)}px`;
+      this.doorActionEl.textContent = s.nearbyPrompt.actionText;
+      this.doorNameEl.textContent = s.nearbyPrompt.targetText;
+      this.doorPromptEl.style.left = `${Math.round(s.nearbyPrompt.screenX)}px`;
+      this.doorPromptEl.style.top = `${Math.round(s.nearbyPrompt.screenY)}px`;
       this.doorPromptEl.classList.add('visible');
     } else {
       this.doorPromptEl.classList.remove('visible');
     }
 
-    // 4. Auto-fading zone arrival title
-    const placeId = s.locationId === 'exterior' ? s.zoneId : s.locationId;
-    const zoneKey = `${s.settings.language}:${placeId}`;
-    if (zoneKey !== this.lastZoneKey && s.fadeOpacity < 0.25) {
-      this.lastZoneKey = zoneKey;
-      const place = t.places[placeId];
+    // 6. Auto-fading stage arrival title
+    const stageKey = `${s.settings.language}:${s.stageId}`;
+    if (stageKey !== this.lastStageKey && s.fadeOpacity < 0.25) {
+      this.lastStageKey = stageKey;
+      const place = t.stages[s.stageId];
       if (place) {
         this.zoneMainEl.textContent = `✦ ${place.title} ✦`;
         this.zoneSubEl.textContent = place.subtitle;
@@ -401,11 +464,20 @@ export class GameHUD {
         if (this.zoneHideTimer !== null) window.clearTimeout(this.zoneHideTimer);
         this.zoneHideTimer = window.setTimeout(() => {
           this.zoneWrapEl.classList.remove('visible');
-        }, 2600);
+        }, 2800);
       }
     }
 
-    // 5. Settings modal open/close sync
+    // 7. Fast-Travel Modal open/close sync
+    if (s.fastTravelOpen !== this.lastTravelOpen) {
+      this.lastTravelOpen = s.fastTravelOpen;
+      this.travelOverlayEl.classList.toggle('open', s.fastTravelOpen);
+      if (s.fastTravelOpen) {
+        this.renderFastTravelPane();
+      }
+    }
+
+    // 8. Settings Modal open/close sync
     if (s.settingsOpen !== this.lastSettingsOpen) {
       this.lastSettingsOpen = s.settingsOpen;
       this.modalOverlayEl.classList.toggle('open', s.settingsOpen);
@@ -433,12 +505,59 @@ export class GameHUD {
     }
     this.returnLabelEl.textContent = t.returnToGame;
     this.restoreLabelEl.textContent = t.restoreDefaults;
+    this.travelCloseLabelEl.textContent = t.fastTravelClose;
   }
 
   private syncSidebarTabs(): void {
     for (const [tb, btn] of this.sidebarTabBtns.entries()) {
       btn.classList.toggle('active', tb === this.activeTab);
     }
+  }
+
+  private renderFastTravelPane(): void {
+    if (!this.lastSnap) return;
+    const s = this.lastSnap;
+    const t = TRANSLATIONS[s.settings.language];
+    this.travelTitleEl.textContent = `✦ ${t.fastTravelTitle} ✦`;
+    this.travelSubEl.textContent = s.devMode ? t.fastTravelDevNote : t.fastTravelSubtitle;
+    this.travelCloseLabelEl.textContent = t.fastTravelClose;
+
+    const unlockedSet = new Set(s.unlockedBoothIds);
+    const groupsHtml = ACT_GROUP_ORDER.map((grp) => {
+      const boothsInGroup = ALL_CHECKPOINTS.filter((b) => {
+        const st = STAGES[b.stageId];
+        return st.actGroup === grp && (s.devMode || unlockedSet.has(b.id));
+      });
+      if (boothsInGroup.length === 0) return '';
+      return `
+        <div class="ft-group">
+          <div class="ft-group-title">${t.actGroups[grp]}</div>
+          <div class="ft-group-grid">
+            ${boothsInGroup
+              .map((b) => {
+                const isHere = b.stageId === s.stageId;
+                const stageMeta = t.stages[b.stageId as StageId];
+                return `
+                  <button type="button" class="ft-dest-btn ${isHere ? 'current' : ''}" data-booth="${b.id}">
+                    <span class="ft-dest-num">${String(b.order).padStart(2, '0')}</span>
+                    <span class="ft-dest-name">${stageMeta.title}</span>
+                    ${isHere ? `<span class="ft-here-tag">${t.fastTravelCurrent}</span>` : '<span class="ft-arrow">→</span>'}
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    this.travelListEl.innerHTML = groupsHtml;
+    this.travelListEl.querySelectorAll<HTMLButtonElement>('.ft-dest-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bid = btn.dataset.booth;
+        if (bid) this.cb.onFastTravelToBooth(bid);
+      });
+    });
   }
 
   private renderSettingsPane(): void {
@@ -452,6 +571,7 @@ export class GameHUD {
     const isFs = Boolean(document.fullscreenElement);
 
     if (this.activeTab === 'sound') {
+      // Preview Clips completely removed per user spec — clean volume sliders & Mute toggle only!
       this.contentPaneEl.innerHTML = `
         <h3 class="hp-heading">✦ ${t.tabs.sound} ✦</h3>
         <div class="hp-section">
@@ -477,15 +597,6 @@ export class GameHUD {
               <span>${snd.muted ? t.soundMutedOn : t.soundMutedOff}</span>
             </label>
           </div>
-          <div class="hp-divider"></div>
-          <div class="hp-row">
-            <span class="hp-label">${t.soundPreview}</span>
-            <div class="hp-btn-row">
-              <button type="button" class="hp-action-btn" id="btn-test-whip">${t.soundTestWhip}</button>
-              <button type="button" class="hp-action-btn" id="btn-test-splash">${t.soundTestSplash}</button>
-              <button type="button" class="hp-action-btn" id="btn-test-stomp">${t.soundTestThump}</button>
-            </div>
-          </div>
         </div>
       `;
       this.bindSlider('#aud-master', '#aud-master-val', 'master');
@@ -496,9 +607,6 @@ export class GameHUD {
         this.cb.onChangeSound({ muted: muteEl.checked });
         this.renderSettingsPane();
       });
-      this.contentPaneEl.querySelector('#btn-test-whip')!.addEventListener('click', () => this.cb.onTestSound('whip'));
-      this.contentPaneEl.querySelector('#btn-test-splash')!.addEventListener('click', () => this.cb.onTestSound('splash'));
-      this.contentPaneEl.querySelector('#btn-test-stomp')!.addEventListener('click', () => this.cb.onTestSound('stomp'));
     } else if (this.activeTab === 'display') {
       this.contentPaneEl.innerHTML = `
         <h3 class="hp-heading">✦ ${t.tabs.display} ✦</h3>
@@ -577,7 +685,6 @@ export class GameHUD {
         });
       });
     } else {
-      // Tab 5: Language (strictly inside Settings — NO top-ribbon pill!)
       const activeLangName = lang === 'en' ? 'English' : '简体中文';
       this.contentPaneEl.innerHTML = `
         <h3 class="hp-heading">✦ ${t.tabs.language} ✦</h3>

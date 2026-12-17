@@ -1,16 +1,12 @@
 import {
   CharacterActionState,
   KeybindMap,
-  LocationId,
   SkillCooldownInfo,
+  StageDef,
+  StageId,
   UmbrellaGuardState,
-  ZoneDef,
 } from '../types/game';
-import {
-  getBounds,
-  getFloorMaterial,
-  getZoneAtX,
-} from '../world/WorldLayout';
+import { getStage } from '../world/WorldStages';
 import { DEFAULT_KEYBINDS } from '../config/SettingsStore';
 import { WeatherAndWaterSystem } from './WeatherAndWater';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -24,6 +20,16 @@ export interface TimeStopState {
   rippleRadius: number;
   originWorldX: number;
   originWorldY: number;
+}
+
+export interface ForwardAttackHitbox {
+  active: boolean;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  isHeavy: boolean;
+  comboStep: number;
 }
 
 const DEFAULT_RIM: RimLightInfo = {
@@ -42,30 +48,29 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * Responsive 2.5D AAA Soulslike Controller for Glenn Winston (格伦·温斯顿):
- * - Smooth volumetric 3/4 Turn-Around Pivot (`turnBlend`) when reversing Left/Right
- * - Jump Anticipation (`0.055s` coil) -> Ascent/Apex/Descent cloth lift -> Weighted Landing Cushion
- * - 3-Hit Diagonal Combo with kinetic hit-stop (`~45ms`), Guard Impact Recoil, Heavy Fencing Lunge & Hurt Stagger
- * - Extended Player-Controlled `S` Inverted Open-Umbrella Pogo-Skiff Ride (`4.8s` duration, `30s` CD):
- *     Player freely steers Left (`A`) and Right (`D`) with dynamic facing & lean (NO automatic forward-and-return!)
- * - `SPACE` Water-Shift Dodge (puddle splash SFX + clear rainwater cluster + i-frames)
- * - `E` Deliberate `0.50s` Umbrella-Tip Stomp Time Stop (single solid heavy knock + 3s monochrome world freeze)
- * - `Q` `50%` Opacity Full-Color Phantom (`120s` CD, `6s` duration)
+ * Responsive 2.5D Soulslike Controller for Headless Gentleman Glenn Winston:
+ * - Operates across all 14 expansive Hollow Knight-scale stages (`StageId`)
+ * - Strict Forward-Only Attacks: `Left Click` 3-hit combo & `Right+Left` heavy thrust strike
+ *   strictly in Glenn's facing direction (facing right: x >= playerCenterX; facing left: x <= playerCenterX)
+ * - Umbrella strictly CLOSED during all 3 normal attacks & heavy thrust; OPEN on RMB Guard / Glide & S Pogo Glide
+ * - SPACE Water-Shift Dodge is 100% SILENT (clear rainwater cluster + full i-frames)
+ * - Developer Mode (`devMode`): Infinite HP (0 damage) + 0s instant skill cooldowns (`S`, `E`, `Q`, `SPACE`)
  */
 export class GlennController {
-  public location: LocationId = 'exterior';
-  public x = 200.5; // Starts poised gracefully beside Sanctum Cathedral warm amber stained glass!
+  public stageId: StageId = 'map1_entry_plaza';
+  public x = 12.0; // Starts at Map 1: Town Entry & Flooded Plaza, poised facing right toward the plaza & first booth!
   public y = 0;
   public vx = 0;
   public vy = 0;
-  public facing: 1 | -1 = -1;
+  public facing: 1 | -1 = 1;
 
-  // Volumetric 3/4 turn-around pivot state (NEVER flips like a flat paper sticker!)
-  private turnBlend = -1;
+  // Smooth volumetric turn-around pivot state
+  private turnBlend = 1;
   private turnWhip = 0;
 
   public hpSeals = 3;
   public readonly maxHpSeals = 3;
+  public devMode = false;
 
   public isGrounded = true;
   public isGliding = false;
@@ -99,20 +104,19 @@ export class GlennController {
   public umbrellaOpenAmount = 0;
   public umbrellaAimAngle = Math.PI * 0.5;
 
-  // SPACE Water-Shift Dodge
+  // SPACE Water-Shift Dodge (100% SILENT!)
   public readonly dodgeMaxCooldown = 0.5;
   public dodgeCooldown = 0;
   private dodgeStreamTimer = 0;
   private dodgeReformed = false;
 
-  // S Extended Player-Controlled Umbrella Pogo-Skiff Ride (4.8s duration, 30s CD, A/D steering!)
+  // S Extended Player-Controlled Inverted Open-Umbrella Pogo-Skiff Glide (4.8s duration, 30s CD, A/D steered)
   public readonly skiffMaxCooldown = 30;
   public readonly skiffDuration = 4.8;
   public skiffCooldown = 0;
   private skiffLean = 0;
-  private customBounds: { xMin: number; xMax: number } | null = null;
 
-  // E Deliberate Umbrella Stomp Time Stop (60s CD, 0.50s stomp -> 3s monochrome freeze)
+  // E Deliberate Umbrella Stomp Time Stop (60s CD, 0.50s stomp -> 3s monochrome world freeze)
   public readonly timeStopMaxCooldown = 60;
   public timeStopCooldown = 0;
   private stompImpactTriggered = false;
@@ -122,7 +126,7 @@ export class GlennController {
     duration: 3.0,
     strength: 0,
     rippleRadius: 0,
-    originWorldX: 200.5,
+    originWorldX: 12.0,
     originWorldY: 0,
   };
 
@@ -159,23 +163,24 @@ export class GlennController {
     this.keybinds = { ...kb };
   }
 
-  public setViewWidthMeters(_wMeters: number): void {
-    // Kept for interface compatibility; S skiff is now freely player-steered for 4.8s!
-  }
-
-  public setActiveBounds(bounds: { xMin: number; xMax: number } | null): void {
-    this.customBounds = bounds;
-    if (bounds) {
-      this.x = clamp(this.x, bounds.xMin, bounds.xMax);
+  public setDevMode(enabled: boolean): void {
+    this.devMode = enabled;
+    if (enabled) {
+      this.hpSeals = this.maxHpSeals;
+      this.dodgeCooldown = 0;
+      this.skiffCooldown = 0;
+      this.timeStopCooldown = 0;
+      this.phantomCooldown = 0;
     }
   }
 
-  private getActiveBounds(): { xMin: number; xMax: number } {
-    return this.customBounds ?? getBounds(this.location);
+  public get currentStage(): StageDef {
+    return getStage(this.stageId);
   }
 
   public get isInvincible(): boolean {
     return (
+      this.devMode ||
       this.actionState === 'dodge' ||
       this.actionState === 'skiff' ||
       this.actionState === 'timestop_cast' ||
@@ -191,8 +196,38 @@ export class GlennController {
     );
   }
 
-  public get currentZone(): ZoneDef {
-    return getZoneAtX(this.x);
+  /**
+   * Strict Forward-Only Melee Hitbox (ZERO behind-the-back attacks!):
+   * - Facing Right (+1): strictly ahead [x, x + reach]
+   * - Facing Left  (-1): strictly ahead [x - reach, x]
+   */
+  public getForwardAttackHitbox(): ForwardAttackHitbox {
+    const isAttack =
+      this.actionState === 'attack1' ||
+      this.actionState === 'attack2' ||
+      this.actionState === 'attack3' ||
+      this.actionState === 'heavy_thrust';
+    if (!isAttack || this.actionDuration <= 0) {
+      return { active: false, xMin: this.x, xMax: this.x, yMin: this.y, yMax: this.y, isHeavy: false, comboStep: 0 };
+    }
+    const prog = this.actionTimer / this.actionDuration;
+    const inStrikeWindow = prog >= 0.16 && prog <= 0.66;
+    if (!inStrikeWindow) {
+      return { active: false, xMin: this.x, xMax: this.x, yMin: this.y, yMax: this.y, isHeavy: false, comboStep: 0 };
+    }
+    const isHeavy = this.actionState === 'heavy_thrust';
+    const reach = isHeavy ? 4.4 : this.actionState === 'attack3' ? 4.1 : 3.45;
+    const xMin = this.facing > 0 ? this.x : this.x - reach;
+    const xMax = this.facing > 0 ? this.x + reach : this.x;
+    return {
+      active: true,
+      xMin,
+      xMax,
+      yMin: this.y + 0.15,
+      yMax: this.y + 2.35,
+      isHeavy,
+      comboStep: isHeavy ? 4 : this.comboStep,
+    };
   }
 
   public triggerHitStop(durationSec = 0.045): void {
@@ -203,28 +238,28 @@ export class GlennController {
     return [
       {
         action: 'dodge',
-        cooldown: this.dodgeCooldown,
+        cooldown: this.devMode ? 0 : this.dodgeCooldown,
         maxCooldown: this.dodgeMaxCooldown,
         activeRemaining: this.actionState === 'dodge' ? Math.max(0, this.actionDuration - this.actionTimer) : 0,
         activeDuration: 0.36,
       },
       {
         action: 'skiff',
-        cooldown: this.skiffCooldown,
+        cooldown: this.devMode ? 0 : this.skiffCooldown,
         maxCooldown: this.skiffMaxCooldown,
         activeRemaining: this.actionState === 'skiff' ? Math.max(0, this.actionDuration - this.actionTimer) : 0,
         activeDuration: this.skiffDuration,
       },
       {
         action: 'timeStop',
-        cooldown: this.timeStopCooldown,
+        cooldown: this.devMode ? 0 : this.timeStopCooldown,
         maxCooldown: this.timeStopMaxCooldown,
         activeRemaining: this.timeStop.active ? this.timeStop.remaining : 0,
         activeDuration: this.timeStop.duration,
       },
       {
         action: 'phantom',
-        cooldown: this.phantomCooldown,
+        cooldown: this.devMode ? 0 : this.phantomCooldown,
         maxCooldown: this.phantomMaxCooldown,
         activeRemaining: this.aqueousRemaining,
         activeDuration: this.aqueousDuration,
@@ -240,12 +275,17 @@ export class GlennController {
   }
 
   /**
-   * Handles incoming enemy/boss strikes cleanly:
-   * - Invincible / Q Phantom: passes harmlessly with water droplet impact ripple
-   * - Active Umbrella Guard: blocks/deflects with ~45ms hit-stop + braced Guard Impact Recoil!
-   * - Vulnerable (including 0.01s before umbrella finishes opening!): interrupts deploy, shatters 1 Silver Pocket-Watch HP seal, triggers Hurt Stagger!
+   * Handles incoming hits cleanly:
+   * - Developer Mode: infinite HP (zero HP loss, all 3 Silver Pocket-Watch seals stay full!)
+   * - Invincible / Q Phantom: passes harmlessly with clear water droplet burst
+   * - Active Guard: blocks/deflects with ~45ms hit-stop + braced recoil
+   * - Vulnerable (including 0.01s before open): shatters 1 Silver Pocket-Watch HP seal
    */
   public applyIncomingHit(fromDirection?: 1 | -1): boolean {
+    if (this.devMode) {
+      this.hpSeals = this.maxHpSeals;
+      return false;
+    }
     if (this.isInvincible) {
       if (this.aqueousRemaining > 0) {
         this.vfx.spawnClearDroplets(this.x, this.y + 1.05, 16, 0, 2.8, false);
@@ -286,11 +326,10 @@ export class GlennController {
     this.hpSeals = this.maxHpSeals;
   }
 
-  public moveToLocation(newLoc: LocationId, targetX: number, boundsOverride?: { xMin: number; xMax: number } | null): void {
-    this.location = newLoc;
-    this.customBounds = boundsOverride ?? null;
-    const b = this.getActiveBounds();
-    this.x = clamp(targetX, b.xMin, b.xMax);
+  public moveToStage(newStageId: StageId, targetX: number): void {
+    const stage = getStage(newStageId);
+    this.stageId = newStageId;
+    this.x = clamp(targetX, stage.xMin, stage.xMax);
     this.y = 0;
     this.vx = 0;
     this.vy = 0;
@@ -300,12 +339,19 @@ export class GlennController {
     this.actionTimer = 0;
     this.skiffLean = 0;
     this.landingTimer = 0;
+    // Face cleanly inward into the newly entered stage
+    const mid = (stage.xMin + stage.xMax) * 0.5;
+    this.facing = this.x <= mid ? 1 : -1;
+    this.turnBlend = this.facing;
+    // Cancel active time stop cleanly across stage transitions
+    this.timeStop.active = false;
+    this.timeStop.remaining = 0;
+    this.timeStop.strength = 0;
   }
 
   private setFacing(next: 1 | -1): void {
     if (this.facing !== next) {
       this.facing = next;
-      // Trigger dedicated volumetric turn-around coat-tail whip!
       this.turnWhip = next * 1.0;
       this.tailVel += -next * 6.5;
     }
@@ -396,7 +442,7 @@ export class GlennController {
 
   private tryClearRainwaterDodge(): void {
     if (
-      this.dodgeCooldown > 0 ||
+      (!this.devMode && this.dodgeCooldown > 0) ||
       this.actionState === 'skiff' ||
       this.actionState === 'timestop_cast' ||
       this.actionState === 'hurt'
@@ -406,7 +452,7 @@ export class GlennController {
     if (this.isLeftHeld()) this.setFacing(-1);
     else if (this.isRightHeld()) this.setFacing(1);
 
-    this.dodgeCooldown = this.dodgeMaxCooldown;
+    this.dodgeCooldown = this.devMode ? 0 : this.dodgeMaxCooldown;
     this.dodgeReformed = false;
     this.guardState = 'closed';
     this.isGliding = false;
@@ -417,8 +463,7 @@ export class GlennController {
     this.vx = this.facing * 16.8;
     this.vy = Math.max(this.vy, 0);
 
-    // Realistic stepping-in-a-water-puddle splash SFX!
-    this.audio.playWaterShift();
+    // SPACE Water-Shift Dodge is 100% SILENT — zero audio playback!
     this.vfx.spawnDodgeRainCluster(this.x, this.y, this.facing);
   }
 
@@ -447,7 +492,7 @@ export class GlennController {
     this.comboResetTimer = 1.05;
     this.queuedAttack = false;
     this.guardState = 'closed';
-    this.umbrellaOpenAmount = 0;
+    this.umbrellaOpenAmount = 0; // Strictly CLOSED during all 3 normal light attacks!
     this.isGliding = false;
     this.hitStopPulseFired = false;
 
@@ -456,7 +501,7 @@ export class GlennController {
     this.actionDuration = this.comboStep === 3 ? 0.44 : 0.33;
     this.vx = this.facing * (this.comboStep === 3 ? 7.8 : 5.6);
 
-    // Fast badminton-racket / rigid whip sweep SFX!
+    // Crisp badminton-racket / whip-stick swish!
     this.audio.playSlash(this.comboStep === 3 ? 1.15 : 0.96 + this.comboStep * 0.07);
     this.vfx.spawnSweepSlash(this.x, this.y, this.facing, this.comboStep, false, this.timeStop.active);
     if (this.comboStep === 3) this.cameraShake = Math.max(this.cameraShake, 0.14);
@@ -489,14 +534,9 @@ export class GlennController {
     this.vfx.spawnRipple(this.x + this.facing * 1.1, 1.35, 0.68, 0.3);
   }
 
-  /**
-   * REQUIREMENT #2 (S Skill): Extended Player-Controlled Umbrella Pogo-Skiff Ride (~4.8s, 30s CD)!
-   * - NO automatic forward-and-back path!
-   * - Player freely steers Left (A) and Right (D), turning Glenn's facing & lean dynamically!
-   */
   private tryControllableUmbrellaSkiff(): void {
     if (
-      this.skiffCooldown > 0 ||
+      (!this.devMode && this.skiffCooldown > 0) ||
       this.actionState === 'timestop_cast' ||
       this.actionState === 'skiff' ||
       this.actionState === 'hurt'
@@ -506,12 +546,12 @@ export class GlennController {
     if (this.isLeftHeld()) this.setFacing(-1);
     else if (this.isRightHeld()) this.setFacing(1);
 
-    this.skiffCooldown = this.skiffMaxCooldown;
+    this.skiffCooldown = this.devMode ? 0 : this.skiffMaxCooldown;
     this.guardState = 'closed';
     this.isGliding = false;
     this.actionState = 'skiff';
     this.actionTimer = 0;
-    this.actionDuration = this.skiffDuration; // 4.8 seconds of full player-controlled pogo-skiff riding!
+    this.actionDuration = this.skiffDuration;
     this.vx = this.facing * 8.2;
     this.skiffLean = this.facing * 0.65;
     this.monocleFlash = 0.48;
@@ -520,12 +560,9 @@ export class GlennController {
     this.audio.playSkiffLaunch();
   }
 
-  /**
-   * REQUIREMENT #4 (E Skill): Readable 0.50s umbrella-tip stomp -> Single Solid Heavy Knock + 3s Time Stop!
-   */
   private tryCaneTapTimeStop(): void {
     if (
-      this.timeStopCooldown > 0 ||
+      (!this.devMode && this.timeStopCooldown > 0) ||
       this.timeStop.active ||
       this.actionState === 'timestop_cast' ||
       this.actionState === 'hurt'
@@ -533,7 +570,7 @@ export class GlennController {
       return;
     }
 
-    this.timeStopCooldown = this.timeStopMaxCooldown;
+    this.timeStopCooldown = this.devMode ? 0 : this.timeStopMaxCooldown;
     this.guardState = 'closed';
     this.isGliding = false;
     this.actionState = 'timestop_cast';
@@ -545,9 +582,9 @@ export class GlennController {
   }
 
   private tryAqueousPhantomForm(): void {
-    if (this.phantomCooldown > 0) return;
+    if (!this.devMode && this.phantomCooldown > 0) return;
 
-    this.phantomCooldown = this.phantomMaxCooldown;
+    this.phantomCooldown = this.devMode ? 0 : this.phantomMaxCooldown;
     this.aqueousRemaining = this.aqueousDuration;
     this.monocleFlash = 0.45;
     this.audio.playAqueousPhantom();
@@ -561,10 +598,19 @@ export class GlennController {
     realElapsed: number,
     screenToWorld: (sx: number, sy: number) => [number, number]
   ): void {
-    if (this.dodgeCooldown > 0) this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
-    if (this.skiffCooldown > 0) this.skiffCooldown = Math.max(0, this.skiffCooldown - dt);
-    if (this.timeStopCooldown > 0) this.timeStopCooldown = Math.max(0, this.timeStopCooldown - dt);
-    if (this.phantomCooldown > 0) this.phantomCooldown = Math.max(0, this.phantomCooldown - dt);
+    if (this.devMode) {
+      this.hpSeals = this.maxHpSeals;
+      this.dodgeCooldown = 0;
+      this.skiffCooldown = 0;
+      this.timeStopCooldown = 0;
+      this.phantomCooldown = 0;
+    } else {
+      if (this.dodgeCooldown > 0) this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+      if (this.skiffCooldown > 0) this.skiffCooldown = Math.max(0, this.skiffCooldown - dt);
+      if (this.timeStopCooldown > 0) this.timeStopCooldown = Math.max(0, this.timeStopCooldown - dt);
+      if (this.phantomCooldown > 0) this.phantomCooldown = Math.max(0, this.phantomCooldown - dt);
+    }
+
     if (this.comboResetTimer > 0) this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     if (this.landingTimer > 0) this.landingTimer = Math.max(0, this.landingTimer - dt);
@@ -572,13 +618,12 @@ export class GlennController {
     if (this.cameraShake > 0) this.cameraShake = Math.max(0, this.cameraShake - dt * 1.8);
     if (this.monocleFlash > 0) this.monocleFlash = Math.max(0, this.monocleFlash - dt);
 
-    // Kinetic ~45ms hit-stop pause (顿帧) freezes Glenn's action frames briefly for crisp AAA strike weight!
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       return;
     }
 
-    // Smooth volumetric 3/4 turn-around pivot (`turnBlend` sweeps -1 <-> +1 over ~0.12s!)
+    // Smooth volumetric turn-around pivot
     const turnDiff = this.facing - this.turnBlend;
     if (Math.abs(turnDiff) > 0.002) {
       const step = Math.sign(turnDiff) * Math.min(Math.abs(turnDiff), dt * 16.0);
@@ -588,7 +633,7 @@ export class GlennController {
     }
     this.turnWhip = lerp(this.turnWhip, 0, Math.min(1, dt * 8.5));
 
-    // Time-Stop timer & delayed slash detonation
+    // Time-Stop timer & delayed painted-slash burst detonation
     if (this.timeStop.active) {
       this.timeStop.remaining -= dt;
       this.timeStop.strength = Math.min(1, this.timeStop.strength + dt * 6.5);
@@ -604,10 +649,12 @@ export class GlennController {
       this.timeStop.strength = Math.max(0, this.timeStop.strength - dt * 4.5);
     }
 
+    const stage = this.currentStage;
+
     // Q 50% Full-Color Phantom subtle water droplets
     if (this.aqueousRemaining > 0) {
       this.aqueousRemaining = Math.max(0, this.aqueousRemaining - dt);
-      if (this.location === 'exterior') {
+      if (stage.acoustic === 'outdoor') {
         this.phantomDropTimer -= dt;
         if (this.phantomDropTimer <= 0) {
           this.phantomDropTimer = 0.16;
@@ -661,7 +708,7 @@ export class GlennController {
     const openSpeed = this.actionState === 'heavy_thrust' ? 32 : 14;
     this.umbrellaOpenAmount = lerp(this.umbrellaOpenAmount, targetOpen, Math.min(1, dt * openSpeed));
 
-    const bounds = this.getActiveBounds();
+    const bounds = { xMin: stage.xMin, xMax: stage.xMax };
     const moveDir = (this.isRightHeld() ? 1 : 0) - (this.isLeftHeld() ? 1 : 0);
 
     // =========================================================================
@@ -678,7 +725,6 @@ export class GlennController {
         this.actionState = this.isGrounded ? 'idle' : 'fall';
       }
     } else if (this.actionState === 'skiff') {
-      // Extended 4.8s Player-Controlled Inverted Open-Umbrella Pogo-Skiff Ride (clean sprite only, ZERO curves!)
       this.actionTimer += dt;
       const skiffMaxSpeed = 10.6;
       if (moveDir !== 0) {
@@ -699,8 +745,7 @@ export class GlennController {
         this.actionState = 'idle';
         this.skiffLean = 0;
         this.landingTimer = this.landingDuration * 0.85;
-        const mat = getFloorMaterial(this.location, this.x);
-        this.audio.playFootstep(mat, 1.15);
+        this.audio.playFootstep(stage.floorMaterial, 1.15);
       }
     } else if (this.actionState === 'dodge') {
       this.actionTimer += dt;
@@ -733,7 +778,7 @@ export class GlennController {
       this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
       this.integrateGravityFlatGround(dt);
 
-      // Exact 0.50s solid umbrella-tip ground knock -> 3s world-frozen grayscale Time Stop!
+      // Exact 0.50s solid umbrella-tip ground knock -> UNTOUCHED E stomp sound + 3s grayscale freeze!
       if (!this.stompImpactTriggered && this.actionTimer >= 0.5) {
         this.stompImpactTriggered = true;
         this.timeStop.active = true;
@@ -752,7 +797,6 @@ export class GlennController {
         this.actionState = this.isGrounded ? 'idle' : 'fall';
       }
     } else if (this.actionState === 'jump_anticipation') {
-      // Crisp 0.055s athletic knee-bend crouch spring before launching skyward!
       this.actionTimer += dt;
       this.vx = lerp(this.vx, moveDir * 5.2, Math.min(1, dt * 8));
       this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
@@ -764,10 +808,9 @@ export class GlennController {
         this.coyoteTimer = 0;
         this.actionState = 'jump';
         this.actionTimer = 0;
-        this.coatLift = -0.7; // Coat flares downward cleanly on launch!
-        const mat = getFloorMaterial(this.location, this.x);
-        this.audio.playJump(mat === 'cobble');
-        if (mat === 'cobble') {
+        this.coatLift = -0.7;
+        this.audio.playJump(stage.floorMaterial === 'cobble');
+        if (stage.acoustic === 'outdoor' && stage.floorMaterial === 'cobble') {
           this.vfx.spawnRipple(this.x, 1.0, 0.58, 0.28);
           this.vfx.spawnClearDroplets(this.x, 0.06, 5, 0, 1.5, false);
         }
@@ -779,7 +822,6 @@ export class GlennController {
       this.actionState === 'heavy_thrust'
     ) {
       this.actionTimer += dt;
-      // Subtle ~42ms kinetic strike-peak hit-stop feel on Finisher (Hit 3) and Heavy Fencing Lunge!
       const peakRatio = this.actionState === 'heavy_thrust' ? 0.34 : 0.38;
       if (
         !this.hitStopPulseFired &&
@@ -799,7 +841,7 @@ export class GlennController {
       }
     } else {
       const isGuarding = this.guardState !== 'closed';
-      const maxSpeed = isGuarding ? (this.isGrounded ? 3.8 : 6.0) : 6.8;
+      const maxSpeed = isGuarding ? (this.isGrounded ? 3.8 : 6.0) : 7.2;
       const accel = this.isGrounded ? 9.5 : 6.0;
       this.vx = lerp(this.vx, moveDir * maxSpeed, Math.min(1, dt * accel));
       if (Math.abs(this.vx) < 0.05 && moveDir === 0) this.vx = 0;
@@ -809,17 +851,14 @@ export class GlennController {
       if (this.jumpBufferTimer > 0 && (this.isGrounded || this.coyoteTimer > 0)) {
         this.jumpBufferTimer = 0;
         if (this.isGrounded) {
-          // Grounded jump: brief 0.055s athletic launch anticipation crouch!
           this.actionState = 'jump_anticipation';
           this.actionTimer = 0;
           this.actionDuration = 0.055;
         } else {
-          // Coyote-time midair jump: instant launch
           this.vy = 11.6;
           this.isGrounded = false;
           this.coyoteTimer = 0;
-          const mat = getFloorMaterial(this.location, this.x);
-          this.audio.playJump(mat === 'cobble');
+          this.audio.playJump(stage.floorMaterial === 'cobble');
         }
       }
 
@@ -840,14 +879,13 @@ export class GlennController {
 
     // Aristocratic stride cadence & subtle wet cobblestone splashes
     if (this.isGrounded && Math.abs(this.vx) > 0.4) {
-      this.walkPhase += dt * Math.abs(this.vx) * 1.08;
+      this.walkPhase += dt * Math.abs(this.vx) * 1.05;
       if (this.actionState === 'walk') {
-        this.footstepTimer -= dt * (Math.abs(this.vx) / 6.8);
+        this.footstepTimer -= dt * (Math.abs(this.vx) / 7.2);
         if (this.footstepTimer <= 0) {
-          this.footstepTimer = 0.4;
-          const mat = getFloorMaterial(this.location, this.x);
-          this.audio.playFootstep(mat);
-          if (this.location === 'exterior' && mat === 'cobble') {
+          this.footstepTimer = 0.39;
+          this.audio.playFootstep(stage.floorMaterial);
+          if (stage.acoustic === 'outdoor' && stage.floorMaterial === 'cobble') {
             this.vfx.spawnRipple(this.x, 0.55, 0.5, 0.22);
             this.vfx.spawnClearDroplets(this.x, 0.05, 3, -this.facing * 0.8, 1.0, false);
           }
@@ -855,7 +893,7 @@ export class GlennController {
       }
     }
 
-    // Spring-damper coat-tail & vertical jump/fall billow physics!
+    // Spring-damper coat-tail & vertical jump/fall billow physics
     const targetTail =
       clamp(-this.vx * this.facing * 0.085, -0.92, 0.42) +
       (this.isGliding ? -0.48 : 0) +
@@ -866,7 +904,6 @@ export class GlennController {
     this.tailVel += force * dt;
     this.tailAngle += this.tailVel * dt;
 
-    // Vertical cloth lift: flares downward on ascent (-), billows upward on descent (+)
     const targetCoatLift = !this.isGrounded
       ? clamp(-this.vy * 0.075, -0.68, 0.85) + (this.isGliding ? 0.28 : 0)
       : this.landingTimer > 0
@@ -892,11 +929,10 @@ export class GlennController {
       this.coyoteTimer = 0.11;
 
       if (wasAirborne && impact > 2.8) {
-        // Weighted knee-bend landing cushion!
+        const stage = this.currentStage;
         this.landingTimer = this.landingDuration * clamp(impact / 11, 0.55, 1.0);
-        const mat = getFloorMaterial(this.location, this.x);
-        this.audio.playFootstep(mat, 1.28);
-        if (this.location === 'exterior' && mat === 'cobble') {
+        this.audio.playFootstep(stage.floorMaterial, 1.28);
+        if (stage.acoustic === 'outdoor' && stage.floorMaterial === 'cobble') {
           this.vfx.spawnRipple(this.x, 1.0, 0.58, 0.28);
           this.vfx.spawnClearDroplets(this.x, 0.08, 8, 0, 1.9, false);
         }

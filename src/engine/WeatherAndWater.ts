@@ -1,4 +1,5 @@
 import { AcousticEnvironment, UmbrellaShieldGeometry, WeatherMode } from '../types/game';
+import { ArtAssetEntry, SlashVfxBank } from '../world/ArtAssets';
 
 interface RainStreak {
   x: number; // ABSOLUTE world X meters (independent of camera/player!)
@@ -33,17 +34,6 @@ interface ClearWaterDroplet {
   alpha: number;
 }
 
-interface AirCurrentTrail {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  len: number;
-  age: number;
-  maxAge: number;
-  alpha: number;
-}
-
 interface WaterRipple {
   x: number;
   age: number;
@@ -53,6 +43,7 @@ interface WaterRipple {
 }
 
 interface SlashVFX {
+  /** Player center X at strike spawn — sprite renders STRICTLY forward (x >= playerCenterX facing right, x <= playerCenterX facing left) */
   x: number;
   y: number;
   facing: 1 | -1;
@@ -62,6 +53,9 @@ interface SlashVFX {
   duration: number;
   frozenInTimeStop: boolean;
   detonating: boolean;
+  /** Slight vertical & tilt variation so stacked Time-Stop PNG slashes read cleanly without overlapping identically */
+  stackOffsetY: number;
+  stackTiltRad: number;
 }
 
 interface CaneShockwave {
@@ -72,20 +66,21 @@ interface CaneShockwave {
 
 /**
  * Manages:
- * - WORLD-ANCHORED diagonal pale-silver rain streaks & maple leaves:
- *     Every raindrop stores absolute world `(x, y)` independent of cameraX or Glenn's position!
- *     During Time Stop (`E`), raindrops freeze strictly at their world coordinates in mid-air
- *     and NEVER slide or follow Glenn as he walks or dashes across the plaza!
+ * - WORLD-ANCHORED diagonal pale-silver rain streaks & hand-painted maple leaves:
+ *     During Time Stop (`E`), every raindrop & leaf freezes strictly at its world `(x, y)` coordinates!
  * - Physical canopy collision & deflection leaving a dry shelter corridor beneath Glenn's open umbrella
  * - Subtle, nearly invisible clear rainwater droplets & streaks for SPACE dodge and Q phantom
- * - Clean translucent pale-silver air-current & rain-parting slipstreams for S Skiff Dash (ZERO yellow lines!)
- * - Crisp calligraphic silver-and-mist slash arcs & delayed Time-Stop detonation echoes
+ * - PAINTERLY TRANSPARENT PNG SLASH VFX (`slash_up.png`, `slash_down.png`, `slash_finisher.png`, `slash_thrust.png`):
+ *     * ZERO coded glowing white curved lines / vector ellipses!
+ *     * STRICTLY FORWARD-ONLY: facing Right draws strictly ahead (`x >= playerCenterX`),
+ *       facing Left draws strictly ahead (`x <= playerCenterX`) — zero behind-the-back wrap!
+ *     * Time-Stop (`E`) Stacking: slashes performed during the 3-second freeze stay pinned in exact
+ *       world space and stack visibly as painterly PNG arcs until simultaneous delayed execution!
  */
 export class WeatherAndWaterSystem {
   private readonly rain: RainStreak[] = [];
   private readonly leaves: MapleLeafParticle[] = [];
   private readonly droplets: ClearWaterDroplet[] = [];
-  private readonly airTrails: AirCurrentTrail[] = [];
   private readonly ripples: WaterRipple[] = [];
   public readonly slashes: SlashVFX[] = [];
   private readonly shockwaves: CaneShockwave[] = [];
@@ -94,12 +89,13 @@ export class WeatherAndWaterSystem {
   private readonly rainSlantSlope = -0.23;
   private rainRippleTimer = 0;
   private initializedWorldX = false;
+  private frozenSlashCounter = 0;
 
   constructor() {
     for (let i = 0; i < 360; i++) {
       const fg = i < 78;
       this.rain.push({
-        x: 191 + (Math.random() - 0.5) * 44,
+        x: 16 + (Math.random() - 0.5) * 44,
         y: Math.random() * 14.5,
         speed: fg ? 19 + Math.random() * 7 : 14 + Math.random() * 6,
         length: fg ? 0.85 + Math.random() * 0.5 : 0.52 + Math.random() * 0.4,
@@ -108,13 +104,13 @@ export class WeatherAndWaterSystem {
       });
     }
 
-    for (let i = 0; i < 56; i++) {
-      const fg = i < 14;
+    for (let i = 0; i < 52; i++) {
+      const fg = i < 12;
       this.leaves.push({
-        x: 191 + (Math.random() - 0.5) * 40,
+        x: 16 + (Math.random() - 0.5) * 40,
         y: 0.4 + Math.random() * 12.5,
         fg,
-        size: fg ? 22 + Math.random() * 14 : 11 + Math.random() * 8,
+        size: fg ? 22 + Math.random() * 12 : 12 + Math.random() * 8,
         rot: Math.random() * Math.PI * 2,
         vRot: (Math.random() - 0.5) * 2.8,
         vx: -1.1 - Math.random() * 1.1,
@@ -134,6 +130,11 @@ export class WeatherAndWaterSystem {
       l.x = cameraX + (Math.random() - 0.5) * 40;
       l.y = 0.5 + Math.random() * 12.5;
     }
+    this.ripples.length = 0;
+    this.droplets.length = 0;
+    this.slashes.length = 0;
+    this.shockwaves.length = 0;
+    this.frozenSlashCounter = 0;
   }
 
   public spawnRipple(x: number, maxRadius = 0.68, maxAge = 0.62, alpha = 0.28): void {
@@ -167,27 +168,6 @@ export class WeatherAndWaterSystem {
     }
   }
 
-  /**
-   * Subtle, clean translucent pale-silver air-current & rain-parting slipstream for S Skiff Dash (NO yellow lines!).
-   */
-  public spawnSkiffAirCurrent(x: number, y: number, travelDir: 1 | -1): void {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    for (let i = 0; i < 2; i++) {
-      if (this.airTrails.length > 80) this.airTrails.shift();
-      this.airTrails.push({
-        x: x - travelDir * (0.2 + Math.random() * 0.45),
-        y: Math.max(0.14, y + 0.18 + Math.random() * 0.85),
-        vx: -travelDir * (3.2 + Math.random() * 2.6),
-        vy: (Math.random() - 0.35) * 0.65,
-        len: 0.85 + Math.random() * 0.95,
-        age: 0,
-        maxAge: 0.28 + Math.random() * 0.16,
-        alpha: 0.16 + Math.random() * 0.14,
-      });
-    }
-    this.spawnClearDroplets(x - travelDir * 0.35, y + 0.16, 2, -travelDir * 2.4, 1.3, false);
-  }
-
   public spawnDodgeRainCluster(x: number, y: number, facing: 1 | -1): void {
     this.spawnClearDroplets(x, y + 0.85, 8, facing * 4.5, 2.2, true);
     this.spawnClearDroplets(x, y + 0.45, 5, -facing * 2.2, 1.8, false);
@@ -195,29 +175,43 @@ export class WeatherAndWaterSystem {
   }
 
   public spawnSweepSlash(x: number, y: number, facing: 1 | -1, step: number, heavy: boolean, frozen: boolean): void {
+    let stackOffsetY = 0;
+    let stackTiltRad = 0;
+    if (frozen) {
+      // Subtle artistic offset when stacking multiple painterly slash PNGs during Time Stop!
+      const idx = this.frozenSlashCounter++;
+      const cycle = (idx % 5) - 2; // -2, -1, 0, +1, +2
+      stackOffsetY = cycle * 0.11;
+      stackTiltRad = cycle * 0.045;
+    }
+
     this.slashes.push({
       x,
-      y: y + 1.18,
+      y: y + 1.24,
       facing,
       step,
       heavy,
       age: 0,
-      duration: heavy ? 0.4 : 0.3,
+      duration: heavy ? 0.36 : 0.27,
       frozenInTimeStop: frozen,
       detonating: false,
+      stackOffsetY,
+      stackTiltRad,
     });
-    this.spawnClearDroplets(x + facing * (heavy ? 1.8 : 1.25), y + 1.18, heavy ? 16 : 9, facing * 4.2, 2.4, true);
+    // Forward-only spray droplets strictly ahead of Glenn!
+    this.spawnClearDroplets(x + facing * (heavy ? 2.1 : 1.55), y + 1.2, heavy ? 14 : 8, facing * 4.4, 2.1, true);
   }
 
   public releaseFrozenSlashes(): number {
     let released = 0;
+    this.frozenSlashCounter = 0;
     for (const s of this.slashes) {
       if (s.frozenInTimeStop) {
         s.frozenInTimeStop = false;
         s.detonating = true;
         s.age = 0;
-        s.duration = 0.36;
-        this.spawnClearDroplets(s.x + s.facing * 1.4, s.y, 16, 0, 3.8, true);
+        s.duration = 0.34;
+        this.spawnClearDroplets(s.x + s.facing * 1.85, s.y + s.stackOffsetY, 14, s.facing * 2.4, 3.4, true);
         released++;
       }
     }
@@ -225,7 +219,7 @@ export class WeatherAndWaterSystem {
   }
 
   public spawnCaneTapShockwave(x: number): void {
-    this.shockwaves.push({ x, age: 0, duration: 1.1 });
+    this.shockwaves.push({ x, age: 0, duration: 1.05 });
     this.spawnRipple(x, 2.6, 0.95, 0.36);
     this.spawnClearDroplets(x, 0.12, 16, 0, 3.2, false);
   }
@@ -255,7 +249,6 @@ export class WeatherAndWaterSystem {
       shield.radius > 0.1;
 
     // 1. WORLD-ANCHORED RAIN & MAPLE LEAVES: ONLY advance/wrap when worldDt > 0!
-    // When Time Stop (`E`) freezes worldDt === 0, EVERY single raindrop & leaf stays pinned at its exact world (x, y)!
     if (acoustic === 'outdoor' && worldDt > 0) {
       const span = 44;
       const halfSpan = span * 0.5;
@@ -289,12 +282,10 @@ export class WeatherAndWaterSystem {
           r.y = 12.6 + Math.random() * 2.4;
           r.x = cameraX + (Math.random() - 0.5) * span;
         }
-        // Keep active falling rain populated around moving camera (NEVER runs while frozen!)
         if (r.x < cameraX - halfSpan) r.x += span;
         else if (r.x > cameraX + halfSpan) r.x -= span;
       }
 
-      // World-space crimson maple leaves (freeze in exact mid-air during Time Stop!)
       const leafSpan = 40;
       const leafHalf = leafSpan * 0.5;
       for (const l of this.leaves) {
@@ -309,7 +300,6 @@ export class WeatherAndWaterSystem {
         else if (l.x > cameraX + leafHalf) l.x -= leafSpan;
       }
 
-      // Ambient raindrop puddle ripples (never inside dry umbrella shelter!)
       this.rainRippleTimer -= worldDt;
       const interval = weather === 'tempest' ? 0.055 : weather === 'storm_leaves' ? 0.08 : 0.15;
       if (this.rainRippleTimer <= 0) {
@@ -332,7 +322,7 @@ export class WeatherAndWaterSystem {
       if (this.ripples[i].age >= this.ripples[i].maxAge) this.ripples.splice(i, 1);
     }
 
-    // 3. Glenn's active droplets, air-current trails & slashes live at realDt
+    // 3. Glenn's active droplets & painted PNG slashes live at realDt (frozen slashes stay pinned until Time Stop ends!)
     for (let i = this.droplets.length - 1; i >= 0; i--) {
       const p = this.droplets[i];
       p.age += realDt;
@@ -343,17 +333,6 @@ export class WeatherAndWaterSystem {
       p.vy -= (p.streak ? 4.5 : 13.0) * realDt;
       p.x += p.vx * realDt;
       p.y = Math.max(0.02, p.y + p.vy * realDt);
-    }
-
-    for (let i = this.airTrails.length - 1; i >= 0; i--) {
-      const a = this.airTrails[i];
-      a.age += realDt;
-      if (a.age >= a.maxAge) {
-        this.airTrails.splice(i, 1);
-        continue;
-      }
-      a.x += a.vx * realDt;
-      a.y += a.vy * realDt;
     }
 
     for (let i = this.slashes.length - 1; i >= 0; i--) {
@@ -390,12 +369,6 @@ export class WeatherAndWaterSystem {
       ctx.beginPath();
       ctx.ellipse(sx, sy + 8, rad, rad * 0.24, 0, 0, Math.PI * 2);
       ctx.stroke();
-      if (p > 0.18) {
-        ctx.strokeStyle = `rgba(244, 249, 255, ${a * 0.55})`;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 8, rad * 0.65, rad * 0.16, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
     }
     ctx.restore();
   }
@@ -456,16 +429,17 @@ export class WeatherAndWaterSystem {
 
   public drawMapleLeaves(
     ctx: CanvasRenderingContext2D,
-    leafImg: HTMLCanvasElement,
+    leafArt: ArtAssetEntry,
     fgOnly: boolean,
     toScreen: (wx: number, wy: number) => [number, number],
     W: number,
     weather: WeatherMode
   ): void {
-    const density = weather === 'storm_leaves' ? 1.0 : weather === 'tempest' ? 0.85 : 0.3;
+    if (!leafArt.loaded) return;
+    const density = weather === 'storm_leaves' ? 1.0 : weather === 'tempest' ? 0.72 : 0.25;
     const maxCount = Math.floor(this.leaves.length * density);
     ctx.save();
-    if (fgOnly) ctx.filter = 'blur(2px)';
+    if (fgOnly) ctx.filter = 'blur(1.8px)';
     for (let i = 0; i < maxCount; i++) {
       const l = this.leaves[i];
       if (l.fg !== fgOnly) continue;
@@ -474,8 +448,10 @@ export class WeatherAndWaterSystem {
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(l.rot);
-      ctx.globalAlpha = fgOnly ? 0.68 : 0.74;
-      ctx.drawImage(leafImg, -l.size * 0.5, -l.size * 0.5, l.size, l.size);
+      ctx.globalAlpha = fgOnly ? 0.72 : 0.8;
+      const aspect = leafArt.img.naturalHeight / Math.max(1, leafArt.img.naturalWidth);
+      const h = l.size * aspect;
+      ctx.drawImage(leafArt.img, -l.size * 0.5, -h * 0.5, l.size, h);
       ctx.restore();
     }
     ctx.restore();
@@ -483,127 +459,96 @@ export class WeatherAndWaterSystem {
 
   public drawCombatVFX(
     ctx: CanvasRenderingContext2D,
+    slashBank: SlashVfxBank,
     toScreen: (wx: number, wy: number) => [number, number],
     ppu: number,
     realElapsed: number
   ): void {
-    // 1. Cane-Tap Ground Shockwaves
+    // 1. Subtle ground-plane ripple shockwave on E Cane-Tap impact
     for (const sw of this.shockwaves) {
       const p = sw.age / sw.duration;
       const [sx, sy] = toScreen(sw.x, 0);
-      const rad = (0.5 + p * 12.5) * ppu;
+      const rad = (0.5 + p * 12.0) * ppu;
       ctx.save();
-      ctx.globalAlpha = (1 - p) * 0.78;
+      ctx.globalAlpha = (1 - p) * 0.62;
       ctx.strokeStyle = '#efe0bc';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 6, rad, rad * 0.24, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(225, 238, 250, 0.72)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy + 6, rad * 0.72, rad * 0.17, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy + 6, rad, rad * 0.22, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // (Clean S Skill: zero white curve / crescent / air-trail lines beneath or around the inverted umbrella!)
-
-    // 2. Calligraphic Silver-Steel & Clear-Rainwater Slash Arcs
+    // 2. HIGH-RESOLUTION PAINTERLY TRANSPARENT PNG SLASH VFX (`刀光剑影`)
+    //    - ZERO coded white curved strokes/ellipses!
+    //    - STRICTLY FORWARD-ONLY: starts at x = playerCenterX + facing * 0.14m and draws strictly forward (`dx >= 0`)!
+    //    - Preserves full Time-Stop (`E`) world-space stacking (`叠加状态`) with crisp silver-mist PNG layering!
     for (const s of this.slashes) {
-      const [sx, sy] = toScreen(s.x + s.facing * 0.4, s.y);
-      const p = s.frozenInTimeStop ? 0.42 : s.age / s.duration;
-      const fade = s.frozenInTimeStop ? 0.75 + 0.2 * Math.sin(realElapsed * 9) : 1 - p;
+      const asset: ArtAssetEntry = s.heavy
+        ? slashBank.thrust
+        : s.step === 1
+          ? slashBank.up
+          : s.step === 2
+            ? slashBank.down
+            : slashBank.finisher;
+      if (!asset.loaded) continue;
+
+      const p = s.frozenInTimeStop ? 0.35 : Math.min(1, s.age / Math.max(0.01, s.duration));
+      // Smooth attack pop-in + clean fade-out; frozen Time-Stop slashes stay crisp with gentle pulse!
+      let alpha: number;
+      let scaleX: number;
+      let scaleY: number;
+      if (s.frozenInTimeStop) {
+        alpha = 0.84 + 0.12 * Math.sin(realElapsed * 7.5 + s.x * 2.1);
+        scaleX = 1.0;
+        scaleY = 1.0;
+      } else if (s.detonating) {
+        // Delayed Time-Stop simultaneous burst detonation!
+        const flash = p < 0.25 ? 1.0 : Math.pow(1 - (p - 0.25) / 0.75, 1.5);
+        alpha = Math.min(1, flash * 1.15);
+        scaleX = 1.02 + p * 0.18;
+        scaleY = 1.02 + p * 0.12;
+      } else {
+        const fadeIn = Math.min(1, p / 0.16);
+        const fadeOut = p < 0.32 ? 1.0 : Math.pow(1 - (p - 0.32) / 0.68, 1.45);
+        alpha = fadeIn * fadeOut * 0.96;
+        scaleX = 0.84 + Math.min(1, p / 0.35) * 0.22;
+        scaleY = 0.9 + Math.min(1, p / 0.35) * 0.14;
+      }
+
+      if (alpha < 0.02) continue;
+
+      // Anchor strictly AHEAD of playerCenterX (`x + facing * 0.14`) so ZERO pixels ever render behind Glenn's back!
+      const anchorWorldX = s.x + s.facing * (s.heavy ? 0.2 : 0.14);
+      const anchorWorldY = s.y + s.stackOffsetY;
+      const [sx, sy] = toScreen(anchorWorldX, anchorWorldY);
+
+      const drawW = asset.worldW * ppu * scaleX;
+      const drawH = asset.worldH * ppu * scaleY;
 
       ctx.save();
       ctx.translate(sx, sy);
       if (s.facing < 0) ctx.scale(-1, 1);
+      if (s.stackTiltRad !== 0) ctx.rotate(s.stackTiltRad);
 
-      if (s.heavy) {
-        const len = (2.8 + p * 1.1) * ppu;
-        const gr = ctx.createLinearGradient(0, 0, len, 0);
-        gr.addColorStop(0, `rgba(218, 232, 246, ${0.08 * fade})`);
-        gr.addColorStop(0.58, `rgba(232, 242, 252, ${0.34 * fade})`);
-        gr.addColorStop(1, `rgba(255, 255, 255, ${0.88 * fade})`);
-        ctx.fillStyle = gr;
-        ctx.beginPath();
-        ctx.moveTo(0, -0.34 * ppu * fade);
-        ctx.lineTo(len, 0);
-        ctx.lineTo(0, 0.34 * ppu * fade);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * fade})`;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(len * 1.08, 0);
-        ctx.stroke();
+      // Subtle screen/lighter shimmer when detonating or frozen in Time Stop so stacked PNG arcs glow like cold steel!
+      if (s.detonating) {
+        ctx.globalCompositeOperation = 'lighter';
       }
+      ctx.globalAlpha = alpha;
+      // Draws from dx = 0 to +drawW -> 100% mathematically forward of Glenn's center line!
+      ctx.drawImage(asset.img, 0, -drawH * 0.52, drawW, drawH);
 
-      // Expressive 3-hit diagonal combo translucent pale-silver slash arcs matching Character Prototype Sheet!
-      if (s.step === 1 && !s.heavy) {
-        // Hit 1: Wide diagonal UPWARD sweep (斜着向上横扫)
-        ctx.rotate(-0.46);
-        const rx = 2.05 * ppu;
-        const ry = rx * 0.44;
-        ctx.strokeStyle = `rgba(214, 228, 242, ${0.34 * fade})`;
-        ctx.lineWidth = 14 * (0.45 + fade * 0.55);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.ellipse(0.35 * ppu, 0.1 * ppu, rx, ry, 0, -0.75, 1.42);
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(248, 252, 255, ${0.95 * fade})`;
-        ctx.lineWidth = 3.6 * (0.5 + fade * 0.5);
-        ctx.beginPath();
-        ctx.ellipse(0.42 * ppu, 0.08 * ppu, rx * 1.02, ry * 1.02, 0, -0.68, 1.32);
-        ctx.stroke();
-      } else if (s.step === 2 && !s.heavy) {
-        // Hit 2: Reverse diagonal DOWNWARD cross-sweep (反身斜向下横斩)
-        ctx.rotate(0.52);
-        const rx = 2.1 * ppu;
-        const ry = rx * 0.42;
-        ctx.strokeStyle = `rgba(214, 228, 242, ${0.34 * fade})`;
-        ctx.lineWidth = 14 * (0.45 + fade * 0.55);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.ellipse(0.32 * ppu, -0.05 * ppu, rx, ry, 0, -1.35, 0.85);
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(248, 252, 255, ${0.95 * fade})`;
-        ctx.lineWidth = 3.6 * (0.5 + fade * 0.5);
-        ctx.beginPath();
-        ctx.ellipse(0.38 * ppu, -0.04 * ppu, rx * 1.02, ry * 1.02, 0, -1.25, 0.78);
-        ctx.stroke();
-      } else {
-        // Hit 3 (Spinning diagonal-horizontal finisher) & Heavy Thrust: Dual swirling wide crescent arcs!
-        ctx.rotate(-0.14);
-        const rx = 2.5 * ppu;
-        const ry = rx * 0.34;
-        ctx.strokeStyle = `rgba(214, 228, 242, ${0.36 * fade})`;
-        ctx.lineWidth = (s.heavy ? 18 : 16) * (0.45 + fade * 0.55);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.ellipse(0.15 * ppu, 0, rx, ry, 0, -1.5, 1.55);
-        ctx.stroke();
-
-        // Secondary trailing centrifugal swirl ribbon
-        ctx.strokeStyle = `rgba(230, 242, 252, ${0.28 * fade})`;
-        ctx.lineWidth = 8 * fade;
-        ctx.beginPath();
-        ctx.ellipse(-0.1 * ppu, 0.14 * ppu, rx * 0.86, ry * 0.82, 0.16, 0.3, Math.PI * 1.45);
-        ctx.stroke();
-
-        ctx.strokeStyle = `rgba(248, 252, 255, ${0.96 * fade})`;
-        ctx.lineWidth = (s.heavy ? 4.8 : 3.8) * (0.5 + fade * 0.5);
-        ctx.beginPath();
-        ctx.ellipse(0.22 * ppu, 0, rx * 1.03, ry * 1.03, 0, -1.35, 1.42);
-        ctx.stroke();
+      if (s.frozenInTimeStop) {
+        // Delicate silver-edge specular layer for crisp visibility over dark or monochrome backgrounds
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha * 0.26;
+        ctx.drawImage(asset.img, 0, -drawH * 0.52, drawW, drawH);
       }
-
       ctx.restore();
     }
 
-    // 4. Subtle Clear Rainwater Droplets & SPACE Dodge Mist Streaks
+    // 3. Subtle Clear Rainwater Droplets & SPACE Dodge Mist Streaks
     ctx.save();
     for (const d of this.droplets) {
       const [sx, sy] = toScreen(d.x, d.y);
@@ -612,7 +557,7 @@ export class WeatherAndWaterSystem {
       if (a < 0.01) continue;
 
       if (d.streak) {
-        const len = Math.max(8, Math.hypot(d.vx, d.vy) * 3.4);
+        const len = Math.max(8, Math.hypot(d.vx, d.vy) * 3.2);
         const ang = Math.atan2(-d.vy, d.vx);
         ctx.save();
         ctx.translate(sx, sy);
@@ -624,12 +569,6 @@ export class WeatherAndWaterSystem {
         ctx.moveTo(-len * 0.5, 0);
         ctx.lineTo(len * 0.5, 0);
         ctx.stroke();
-        ctx.strokeStyle = `rgba(255, 255, 255, ${a * 1.35})`;
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(-len * 0.2, -0.8);
-        ctx.lineTo(len * 0.35, -0.8);
-        ctx.stroke();
         ctx.restore();
       } else {
         const rad = Math.max(1.0, d.radius * life);
@@ -637,14 +576,11 @@ export class WeatherAndWaterSystem {
         ctx.beginPath();
         ctx.arc(sx, sy, rad, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = `rgba(250, 253, 255, ${a * 1.3})`;
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
       }
     }
     ctx.restore();
 
-    // 5. Boss Monocle Weakness Break Ring
+    // 4. Boss Monocle Weakness Break Ring (future Boss hook)
     if (this.weaknessRing) {
       const [rx, ry] = toScreen(this.weaknessRing.x, this.weaknessRing.y);
       const rad = (2.2 - this.weaknessRing.progress * 1.75) * ppu;
