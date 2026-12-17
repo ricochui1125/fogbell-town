@@ -507,27 +507,9 @@ export class WeatherAndWaterSystem {
       ctx.restore();
     }
 
-    // 2. Clean Translucent Pale-Silver Air-Current & Rain-Parting Trails for S Skiff Dash (NO yellow!)
-    ctx.save();
-    ctx.lineCap = 'round';
-    for (const a of this.airTrails) {
-      const life = 1 - a.age / a.maxAge;
-      const [sx, sy] = toScreen(a.x, a.y);
-      const lenPx = a.len * ppu * (0.65 + life * 0.35);
-      const dir = a.vx >= 0 ? 1 : -1;
-      const grad = ctx.createLinearGradient(sx, sy, sx + dir * lenPx, sy);
-      grad.addColorStop(0, `rgba(232, 242, 252, ${a.alpha * life})`);
-      grad.addColorStop(1, 'rgba(220, 234, 248, 0)');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.5 + life * 1.4;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + dir * lenPx * 0.5, sy - 4 * life, sx + dir * lenPx, sy + 2);
-      ctx.stroke();
-    }
-    ctx.restore();
+    // (Clean S Skill: zero white curve / crescent / air-trail lines beneath or around the inverted umbrella!)
 
-    // 3. Calligraphic Silver-Steel & Clear-Rainwater Slash Arcs
+    // 2. Calligraphic Silver-Steel & Clear-Rainwater Slash Arcs
     for (const s of this.slashes) {
       const [sx, sy] = toScreen(s.x + s.facing * 0.4, s.y);
       const p = s.frozenInTimeStop ? 0.42 : s.age / s.duration;

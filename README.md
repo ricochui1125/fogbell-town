@@ -21,26 +21,33 @@ Approach enterable doors or the Reverse Aqueduct hatch to reveal a centered `[F]
 - **Windowless Underground** *(Subterranean Alchemical Lab)*: Zero rain visuals and **0% rain audio**, replaced by cavernous room tone and echoing ceiling water drips.
 - **Physical Umbrella Rain Deflection:** Holding the umbrella open (`Right Click`) naturally deflects falling diagonal rain off the black curved canopy into fine clear droplets, leaving a dry shelter zone beneath Glenn.
 
-### 3. Minimalist HUD & High-Resolution 5-Tab Hunter's Settings Menu (`ESC`)
-- **In-Game HUD:** Top-left panel only — displaying **Glenn Winston (`格伦·温斯顿`)** and **3 Silver Pocket-Watch HP Seals** (3 hits = death; **no stamina bar**, no bottom skill/control bar, no manual weather toggles).
-- **5-Tab Hunter's Settings Overlay (`ESC`):** Framed in the high-resolution crimson-and-black Victorian `"HUNTER'S SETTINGS · 猎魔人设置"` UI artwork with 5 clean tabs (`GENERAL · 基础设置`, `GRAPHICS · 画面表现`, `AUDIO · 声音音效`, `CONTROLS · 按键操作`, `GAMEPLAY · 游戏选项`), bilingual sliders/toggles, SFX preview buttons, and custom keybinds (`R` restores defaults, `F` applies).
+### 3. Minimalist HUD & Strict Single-Language 4-Tab Hunter's Settings (`ESC`)
+- **In-Game HUD:** Top-left panel only — displaying **Glenn Winston** (`格伦·温斯顿`) and **3 Silver Pocket-Watch HP Seals** (3 hits = death; **no stamina bar**, no bottom skill/control bar, no manual weather toggles).
+- **4-Tab Single-Language Settings (`ESC`):** Framed in the crisp `1344×756` blank crimson-and-black ornate shell (`public/assets/settings_bg.webp`) with a minimal `EN / 中文` toggle pill seated inside the top center parchment ribbon banner. Renders **strictly one language at a time** across only 4 tabs: **Sound** (`声音`), **Display Mode** (`显示模式`), **Resolution** (`分辨率`), and **Keybinds** (`按键`).
 
-### 4. Glenn Winston — 12-Layer Volumetric 2.5D Rig & AAA Moveset
-Built with **12 depth-sorted painterly-shaded layers**, brim/lapel ambient occlusion, real-time **dynamic warm amber rim lighting** reacting to nearby streetlamps and glowing yellow Cathedral windows, grounded dual contact shadows, dedicated 3/4 turn-around pivots, and motion afterimages:
+### 4. Glenn Winston — Pure Hand-Painted Sprite-Sheet Animation (`drawImage`)
+Zero procedural block/polygon character drawing — Glenn renders exclusively via `ctx.drawImage` from three scale-normalized, foot-grounded transparent sprite sheets (`public/assets/glenn_idle_walk.png`, `public/assets/glenn_combat.png`, `public/assets/glenn_actions.png`) layered with subtle 60 FPS squash/stretch, directional forward lean, fading real-sprite afterimages, ~45ms hit-stop, and ambient warm rim tinting:
 
 | Input | Action |
 | :--- | :--- |
-| **`A` / `D`** | Aristocratic stride with heel-to-toe boot roll, hip/shoulder counter-rotation, dedicated 3/4 turn-around pivot, flowing split coat-tails & steady zero-jiggle umbrella |
-| **`W`** | Athletic jump anticipation crouch → ascent/apex/descent coat billow → weighted knee-bend landing cushion (hold `RMB` mid-air for slow-fall umbrella glide) |
-| **`SPACE`** | **Water-Shift Dodge (`穿水闪避`)** — Dissolves into clear rainwater droplets & silver mist streaks (full i-frames) with 3-layer realistic puddle-step splash SFX (surface slap + spray burst + 21 micro-droplet chirps) |
-| **`Left Click`** | **3-Hit Diagonal Umbrella Sweep Combo (`斜着横扫`)** — Full-body weight transfers, motion afterimages & kinetic hit-stop (~45ms): (1) diagonal upward lunge, (2) reverse diagonal downward cross-sweep, (3) 360° spinning finisher, paired with ~105ms whip bandpass-sweep SFX (`350Hz → 2600Hz → 850Hz`) |
-| **`Hold Right Click`** | **Open Umbrella Guard (`举伞防御`)** — `0.22s` vulnerable canopy unfurl → braced Active Guard with impact recoil, 360° ground-clamped aiming & natural rain deflection |
-| **`Hold RMB + LMB`** | **Snap-Shut Heavy Thrust** — Crisp mechanical snap-shut into a deep classical Victorian fencing lunge with afterimages |
-| **`S`** | **Extended Controllable Umbrella Pogo-Skiff Ride (`4.8s` duration, `30s` CD)** — Invincible; rides the upside-down **fully open** black umbrella vertically in pogo-stick posture while freely steering Left (`A`) and Right (`D`) with dynamic facing & lean (zero yellow lines) |
-| **`E`** | **Deliberate Umbrella-Tip Time Stop (`60s` CD)** — Readable `0.50s` umbrella-tip ground stomp with one single solid heavy low-pitched knock (`115Hz → 42Hz` + `220Hz` contact transient, zero chimes); turns the world grayscale for 3s while keeping Glenn in full color and freezing all raindrops in world space |
-| **`Q`** | **50% Full-Color Aqueous Phantom (`120s` CD)** — Renders Glenn at 50% opacity preserving 100% original volumetric colors for 6s; strikes pass harmlessly through with subtle water ripples |
+| **`A` / `D`** | Smooth aristocratic walk cycle (`glenn_idle_walk.png` frames 1–4) with fluid horizontal facing flip |
+| **`W`** | Athletic mid-air jump (`glenn_actions.png` frame 0) & slow-fall open-umbrella glide (`glenn_actions.png` frame 1) when holding `RMB` |
+| **`SPACE`** | **Water-Shift Dodge** — Dissolves into clear rainwater droplets (full i-frames) playing `public/audio/puddle_step.mp3` |
+| **`Left Click`** | **3-Hit Diagonal Umbrella Sweep** (`glenn_combat.png` frames 0–2) with translucent pale-silver slash arcs & `public/audio/umbrella_swish.mp3` |
+| **`Hold Right Click`** | **Open Umbrella Guard** (`glenn_combat.png` frame 3 forward / `glenn_actions.png` frame 1 overhead) with 0.22s startup, 360° aiming & rain deflection |
+| **`Hold RMB + LMB`** | **Snap-Shut Heavy Fencing Thrust** (`glenn_actions.png` frame 3) |
+| **`S`** | **Extended Controllable Umbrella Pogo-Skiff (`4.8s`, `30s` CD)** — Clean `glenn_combat.png` frame 4 sprite gliding smoothly above cobblestones (zero white curves) while player steers Left (`A`) and Right (`D`) |
+| **`E`** | **Cane-Tap Time Stop (`60s` CD)** — Deliberate `0.50s` stomp (`glenn_actions.png` frame 2) playing `public/audio/cane_thump.mp3`; 3s monochrome world freeze with full-color Glenn & world-anchored frozen rain |
+| **`Q`** | **Aqueous Phantom (`120s` CD)** — Full-color sprite at `50%` opacity (`globalAlpha = 0.5`) for 6s |
 | **`F`** | Enter / Exit nearby buildings and the underground alchemical lab hatch |
-| **`ESC`** | Open / Close 5-Tab Hunter's Settings (`猎魔人设置`) |
+| **`ESC`** | Open / Close 4-Tab Settings (`EN / 中文`) |
+
+### 5. Real AudioBuffer Foley Clips (`public/audio/`)
+`AudioEngine` loads real MP3 clips via `fetch` + `decodeAudioData` with safe `try/catch` fallbacks:
+- `public/audio/puddle_step.mp3` (`SPACE` Water-Shift Dodge)
+- `public/audio/cane_thump.mp3` (`E` Time-Stop Stomp)
+- `public/audio/umbrella_swish.mp3` (`Left Click` Umbrella Sweep)
+Replace any file in `public/audio/` directly to swap in custom studio recordings without code changes.
 
 ---
 

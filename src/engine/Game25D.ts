@@ -5,6 +5,7 @@ import {
   Language,
   LightingMode,
   LocationId,
+  ResolutionPreset,
   SoundSettings,
   WeatherMode,
 } from '../types/game';
@@ -168,6 +169,10 @@ export class Game25D {
         this.settingsStore.setSound(partial);
         this.audio.applySoundSettings(this.settingsStore.data.sound);
       },
+      onChangeResolution: (res: ResolutionPreset) => {
+        this.settingsStore.setResolution(res);
+        this.handleResize();
+      },
       onRebindKey: (action: KeybindAction, code: string) => {
         this.settingsStore.rebind(action, code);
         this.controller.setKeybinds(this.settingsStore.data.keybinds);
@@ -176,6 +181,7 @@ export class Game25D {
         this.settingsStore.restoreDefaults();
         this.audio.applySoundSettings(this.settingsStore.data.sound);
         this.controller.setKeybinds(this.settingsStore.data.keybinds);
+        this.handleResize();
       },
       onTestSound: (kind) => {
         this.audio.unlock();
@@ -254,14 +260,20 @@ export class Game25D {
   private handleResize = (): void => {
     this.W = Math.max(320, window.innerWidth);
     this.H = Math.max(240, window.innerHeight);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resPreset = this.settingsStore.data.resolution;
+    if (resPreset === 'auto') {
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    } else {
+      const targetW = resPreset === '1920x1080' ? 1920 : resPreset === '1600x900' ? 1600 : 1280;
+      this.dpr = clamp(targetW / this.W, 0.75, 2.25);
+    }
 
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
     this.worldCanvas.width = this.canvas.width;
     this.worldCanvas.height = this.canvas.height;
 
-    // REQUIREMENT #1: Restored exterior zoom matching attached Cathedral reference framing!
     this.ppu = clamp(this.H / 14.4, 42, 86);
     this.groundScreenY = Math.round(this.H * 0.84);
     this.controller.setViewWidthMeters(this.W / this.ppu);

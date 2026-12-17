@@ -1,23 +1,31 @@
-import { HudSnapshot, KeybindAction, Language, SoundSettings } from '../types/game';
-import { TRANSLATIONS, formatKeyCode } from '../i18n/translations';
+import {
+  HudSnapshot,
+  KeybindAction,
+  Language,
+  ResolutionPreset,
+  SoundSettings,
+} from '../types/game';
+import { TRANSLATIONS, formatKeyCode, formatResolutionLabel } from '../i18n/translations';
 
 export interface HudCallbacks {
   onToggleSettings: (open?: boolean) => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeSound: (partial: Partial<SoundSettings>) => void;
+  onChangeResolution: (res: ResolutionPreset) => void;
   onRebindKey: (action: KeybindAction, code: string) => void;
   onRestoreDefaults: () => void;
   onTestSound: (kind: 'whip' | 'splash' | 'stomp') => void;
 }
 
-type HunterTab = 'general' | 'graphics' | 'audio' | 'controls' | 'gameplay';
+type SettingsTab = 'sound' | 'display' | 'resolution' | 'keybinds';
 
-const TAB_DEFS: { id: HunterTab; en: string; zh: string }[] = [
-  { id: 'general', en: 'GENERAL', zh: '基础设置' },
-  { id: 'graphics', en: 'GRAPHICS', zh: '画面表现' },
-  { id: 'audio', en: 'AUDIO', zh: '声音音效' },
-  { id: 'controls', en: 'CONTROLS', zh: '按键操作' },
-  { id: 'gameplay', en: 'GAMEPLAY', zh: '游戏选项' },
+const TAB_ORDER: SettingsTab[] = ['sound', 'display', 'resolution', 'keybinds'];
+
+const RESOLUTION_PRESETS: ResolutionPreset[] = [
+  '1280x720',
+  '1600x900',
+  '1920x1080',
+  'auto',
 ];
 
 const KEYBIND_ORDER: KeybindAction[] = [
@@ -32,13 +40,13 @@ const KEYBIND_ORDER: KeybindAction[] = [
 ];
 
 /**
- * Minimalist Top-Left HUD + High-Resolution 5-Tab "HUNTER'S SETTINGS · 猎魔人设置" Overlay (`ESC`):
- * - In-Game HUD: Clean Top-Left panel ONLY displaying `格伦·温斯顿` + 3 Silver Pocket-Watch HP icons
- *   (NO stamina bar, NO bottom skill/control bar, NO manual weather toggles!)
- * - Settings Overlay (`ESC`): Renders over the razor-sharp 1344x756 crimson-and-black 5-tab Gothic
- *   UI frame (`./assets/hunter_settings_frame.webp`) with exact pixel-aligned bilingual tabs
- *   (`GENERAL · 基础设置`, `GRAPHICS · 画面表现`, `AUDIO · 声音音效`, `CONTROLS · 按键操作`, `GAMEPLAY · 游戏选项`),
- *   clean interactive sliders/toggles/keybinds inside the charcoal-black central panel, and footer actions!
+ * Minimalist Top-Left HUD + Strict Single-Language 4-Tab Hunter's Settings Menu (`ESC`):
+ * - In-Game HUD: Clean Top-Left panel ONLY showing Glenn Winston (`格伦·温斯顿` / `Glenn Winston`)
+ *   and 3 Silver Pocket-Watch HP seals (NO stamina bar, NO bottom skill bar, NO weather buttons!)
+ * - Settings Overlay (`ESC`): Renders over `public/assets/settings_bg.webp` (`1344x756` blank ornate shell)
+ *   * Minimal `EN` / `中文` toggle pill seated neatly inside the blank top center parchment ribbon banner
+ *   * Strictly ONE language at a time (`lang === 'en'` -> English ONLY; `lang === 'zh'` -> Simplified Chinese ONLY)
+ *   * ONLY 4 left-side tabs: Sound (`声音`), Display Mode (`显示模式`), Resolution (`分辨率`), Keybinds (`按键`)
  */
 export class GameHUD {
   private readonly root: HTMLElement;
@@ -55,12 +63,16 @@ export class GameHUD {
   private readonly zoneSubEl: HTMLElement;
   private readonly fadeCurtainEl: HTMLElement;
 
-  // Hunter's Settings Overlay refs
+  // Settings Overlay refs
   private readonly modalOverlayEl: HTMLElement;
   private readonly contentPaneEl: HTMLElement;
-  private readonly sidebarTabBtns = new Map<HunterTab, HTMLButtonElement>();
+  private readonly langEnBtn: HTMLButtonElement;
+  private readonly langZhBtn: HTMLButtonElement;
+  private readonly returnLabelEl: HTMLElement;
+  private readonly restoreLabelEl: HTMLElement;
+  private readonly sidebarTabBtns = new Map<SettingsTab, HTMLButtonElement>();
 
-  private activeTab: HunterTab = 'general';
+  private activeTab: SettingsTab = 'sound';
   public listeningKeybind: KeybindAction | null = null;
   private lastLang: Language | null = null;
   private lastSettingsOpen = false;
@@ -98,7 +110,7 @@ export class GameHUD {
         </defs>
       </svg>
 
-      <!-- Minimalist Top-Left Panel ONLY: Glenn Winston + 3 Silver Pocket-Watch HP Icons -->
+      <!-- Minimalist Top-Left HUD ONLY: Protagonist Name + 3 Silver Pocket-Watch HP Icons -->
       <section class="glenn-vitals">
         <div class="glenn-title" id="glenn-title">格伦·温斯顿</div>
         <div class="seal-row">
@@ -122,38 +134,39 @@ export class GameHUD {
         <span class="door-sub" id="door-name"></span>
       </div>
 
-      <!-- High-Resolution 5-Tab Crimson-and-Black HUNTER'S SETTINGS · 猎魔人设置 Overlay (ESC) -->
+      <!-- High-Resolution 4-Tab Single-Language Hunter's Settings Overlay (ESC) -->
       <div class="settings-overlay" id="settings-overlay">
-        <div class="hunter-settings-board" style="background-image: url('./assets/hunter_settings_frame.webp');" role="dialog" aria-modal="true" aria-label="Hunter's Settings">
-          <!-- 5 Clean Bilingual Tabs Seated Precisely Inside the 5 Gothic Iron Sidebar Slots -->
-          <div class="hunter-sidebar-5">
-            ${TAB_DEFS.map(
+        <div class="hunter-settings-board" style="background-image: url('./assets/settings_bg.webp');" role="dialog" aria-modal="true" aria-label="Settings">
+          <!-- Minimal EN / 中文 Language Toggle Pill Seated Neatly Inside Top Center Parchment Ribbon -->
+          <div class="ribbon-lang-pill" role="group" aria-label="Language">
+            <button type="button" class="ribbon-lang-btn" id="lang-btn-en" data-lang="en">EN</button>
+            <span class="ribbon-lang-sep">/</span>
+            <button type="button" class="ribbon-lang-btn active" id="lang-btn-zh" data-lang="zh">中文</button>
+          </div>
+
+          <!-- ONLY 4 Left-Side Tabs Seated Inside the 4 Gothic Iron Slots -->
+          <div class="hunter-sidebar-4">
+            ${TAB_ORDER.map(
               (tb, idx) => `
-                <button type="button" class="hunter-tab-5 ${idx === 0 ? 'active' : ''}" id="htab-${tb.id}" data-htab="${tb.id}">
-                  <span class="ht5-en"><span class="ht5-gem">✦</span> ${tb.en}</span>
-                  <span class="ht5-zh">${tb.zh}</span>
+                <button type="button" class="hunter-tab-4 ${idx === 0 ? 'active' : ''}" id="htab-${tb}" data-htab="${tb}">
+                  <span class="ht4-gem">✦</span>
+                  <span class="ht4-label" id="htab-label-${tb}"></span>
                 </button>
               `
             ).join('')}
           </div>
 
-          <!-- Clean Interactive Bilingual Controls Inside the Charcoal-Black Central Panel -->
+          <!-- Clean Single-Language Controls Inside the Charcoal-Black Central Panel -->
           <div class="hunter-central-panel" id="hunter-central-panel"></div>
 
-          <!-- Crisp Interactive Bottom Iron Footer Bar -->
+          <!-- Minimal Single-Language Bottom Footer Bar -->
           <div class="hunter-footer-bar">
             <button type="button" class="hf-btn" id="hfoot-return">
-              <kbd>ESC</kbd><span>RETURN TO TOWN / 返回</span>
+              <kbd>ESC</kbd><span id="hfoot-return-label">返回</span>
             </button>
-            <div class="hf-brand">✦ HUNTER'S SETTINGS · 猎魔人设置 ✦</div>
-            <div class="hf-right">
-              <button type="button" class="hf-btn" id="hfoot-restore">
-                <kbd>R</kbd><span>DEFAULTS / 默认</span>
-              </button>
-              <button type="button" class="hf-btn hf-btn-primary" id="hfoot-apply">
-                <kbd>F</kbd><span>APPLY / 应用</span>
-              </button>
-            </div>
+            <button type="button" class="hf-btn" id="hfoot-restore">
+              <kbd>R</kbd><span id="hfoot-restore-label">恢复默认</span>
+            </button>
           </div>
         </div>
       </div>
@@ -177,23 +190,30 @@ export class GameHUD {
 
     this.modalOverlayEl = this.root.querySelector('#settings-overlay')!;
     this.contentPaneEl = this.root.querySelector('#hunter-central-panel')!;
+    this.langEnBtn = this.root.querySelector('#lang-btn-en') as HTMLButtonElement;
+    this.langZhBtn = this.root.querySelector('#lang-btn-zh') as HTMLButtonElement;
+    this.returnLabelEl = this.root.querySelector('#hfoot-return-label')!;
+    this.restoreLabelEl = this.root.querySelector('#hfoot-restore-label')!;
 
-    for (const tb of TAB_DEFS) {
-      const btn = this.root.querySelector(`#htab-${tb.id}`) as HTMLButtonElement;
-      this.sidebarTabBtns.set(tb.id, btn);
+    this.langEnBtn.addEventListener('click', () => {
+      this.cb.onChangeLanguage('en');
+    });
+    this.langZhBtn.addEventListener('click', () => {
+      this.cb.onChangeLanguage('zh');
+    });
+
+    for (const tb of TAB_ORDER) {
+      const btn = this.root.querySelector(`#htab-${tb}`) as HTMLButtonElement;
+      this.sidebarTabBtns.set(tb, btn);
       btn.addEventListener('click', () => {
         this.listeningKeybind = null;
-        this.activeTab = tb.id;
+        this.activeTab = tb;
         this.syncSidebarTabs();
         this.renderSettingsPane();
       });
     }
 
     this.root.querySelector('#hfoot-return')!.addEventListener('click', () => {
-      this.listeningKeybind = null;
-      this.cb.onToggleSettings(false);
-    });
-    this.root.querySelector('#hfoot-apply')!.addEventListener('click', () => {
       this.listeningKeybind = null;
       this.cb.onToggleSettings(false);
     });
@@ -211,6 +231,7 @@ export class GameHUD {
   }
 
   public refreshSettingsPane(): void {
+    this.syncLanguageChrome();
     this.renderSettingsPane();
   }
 
@@ -235,6 +256,7 @@ export class GameHUD {
       this.lastLang = s.settings.language;
       this.glennNameEl.textContent = t.protagonistName;
       document.title = t.gameTitle;
+      this.syncLanguageChrome();
       if (s.settingsOpen) this.renderSettingsPane();
     }
 
@@ -278,10 +300,25 @@ export class GameHUD {
       this.modalOverlayEl.classList.toggle('open', s.settingsOpen);
       if (s.settingsOpen) {
         this.listeningKeybind = null;
+        this.syncLanguageChrome();
         this.syncSidebarTabs();
         this.renderSettingsPane();
       }
     }
+  }
+
+  private syncLanguageChrome(): void {
+    const lang: Language = this.lastSnap?.settings.language ?? 'zh';
+    const t = TRANSLATIONS[lang];
+    this.langEnBtn.classList.toggle('active', lang === 'en');
+    this.langZhBtn.classList.toggle('active', lang === 'zh');
+
+    for (const tb of TAB_ORDER) {
+      const lbl = this.root.querySelector(`#htab-label-${tb}`);
+      if (lbl) lbl.textContent = t.tabs[tb];
+    }
+    this.returnLabelEl.textContent = t.returnToGame;
+    this.restoreLabelEl.textContent = t.restoreDefaults;
   }
 
   private syncSidebarTabs(): void {
@@ -293,127 +330,53 @@ export class GameHUD {
   private renderSettingsPane(): void {
     if (!this.lastSnap) return;
     const settings = this.lastSnap.settings;
+    const lang = settings.language;
+    const t = TRANSLATIONS[lang];
     const snd = settings.sound;
     const kb = settings.keybinds;
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const isFs = Boolean(document.fullscreenElement);
 
-    if (this.activeTab === 'general') {
+    if (this.activeTab === 'sound') {
       this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ GENERAL · 基础设置 ✦</h3>
+        <h3 class="hp-heading">✦ ${t.tabs.sound} ✦</h3>
         <div class="hp-section">
           <div class="hp-row">
-            <span class="hp-label">Language · 显示语言</span>
-            <div class="hp-seg-group">
-              <button type="button" class="hp-seg ${settings.language === 'zh-CN' ? 'active' : ''}" data-lang="zh-CN">简体中文</button>
-              <button type="button" class="hp-seg ${settings.language === 'zh-TW' ? 'active' : ''}" data-lang="zh-TW">繁體中文</button>
-              <button type="button" class="hp-seg ${settings.language === 'en' ? 'active' : ''}" data-lang="en">English</button>
-            </div>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Master Audio · 主音量</span>
-            <input class="hp-slider" id="gen-master" type="range" min="0" max="100" value="${Math.round(snd.master * 100)}" />
-            <span class="hp-val" id="gen-master-val">${pct(snd.master)}</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Combat SFX · 战斗音效</span>
-            <input class="hp-slider" id="gen-sfx" type="range" min="0" max="100" value="${Math.round(snd.sfx * 100)}" />
-            <span class="hp-val" id="gen-sfx-val">${pct(snd.sfx)}</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Screen Mode · 屏幕模式</span>
-            <button type="button" class="hp-action-btn" id="gen-fullscreen">
-              ${isFs ? 'Fullscreen · 全屏模式' : 'Windowed · 窗口模式'}
-            </button>
-          </div>
-        </div>
-        <div class="hp-divider"></div>
-        <div class="hp-quick-guide">
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.moveLeft)} / ${formatKeyCode(kb.moveRight)}</b><span>Walk & Steer · 移动转向</span></div>
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.jump)}</b><span>Jump / Glide · 跳跃缓降</span></div>
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.dodge)}</b><span>Water-Shift · 穿水闪避</span></div>
-          <div class="hp-guide-item"><b>LMB / RMB</b><span>Sweep / Guard · 斩击举伞</span></div>
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.skiff)}</b><span>Pogo Skiff · 乘伞突进 (30s)</span></div>
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.timeStop)}</b><span>Time Stop · 敲伞时停 (60s)</span></div>
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.phantom)}</b><span>50% Phantom · 化水虚影</span></div>
-          <div class="hp-guide-item"><b>${formatKeyCode(kb.interact)}</b><span>Enter / Exit · 进入建筑</span></div>
-        </div>
-      `;
-
-      this.contentPaneEl.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => {
-        b.addEventListener('click', () => {
-          this.cb.onChangeLanguage(b.dataset.lang as Language);
-          this.renderSettingsPane();
-        });
-      });
-      this.bindSlider('#gen-master', '#gen-master-val', 'master');
-      this.bindSlider('#gen-sfx', '#gen-sfx-val', 'sfx');
-      this.bindFullscreen('#gen-fullscreen');
-    } else if (this.activeTab === 'graphics') {
-      this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ GRAPHICS · 画面表现 ✦</h3>
-        <div class="hp-section">
-          <div class="hp-row">
-            <span class="hp-label">Screen Mode · 屏幕模式</span>
-            <button type="button" class="hp-action-btn" id="vis-fullscreen">
-              ${isFs ? 'Switch to Windowed · 切换窗口' : 'Enter Fullscreen · 进入全屏'}
-            </button>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Character Shading · 角色体积光影</span>
-            <span class="hp-badge">12-Layer 2.5D Volumetric Rim Light · 立体光影</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Resolution Scaling · 分辨率渲染</span>
-            <span class="hp-badge">2x Retina High-DPI · 高清渲染</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Weather & Lighting · 天气光照</span>
-            <span class="hp-badge">Zone-Locked Atmosphere · 随区域动态变化</span>
-          </div>
-        </div>
-      `;
-      this.bindFullscreen('#vis-fullscreen');
-    } else if (this.activeTab === 'audio') {
-      this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ AUDIO · 声音音效 ✦</h3>
-        <div class="hp-section">
-          <div class="hp-row">
-            <span class="hp-label">Master Volume · 主音量</span>
+            <span class="hp-label">${t.soundMaster}</span>
             <input class="hp-slider" id="aud-master" type="range" min="0" max="100" value="${Math.round(snd.master * 100)}" />
             <span class="hp-val" id="aud-master-val">${pct(snd.master)}</span>
           </div>
           <div class="hp-row">
-            <span class="hp-label">Rain & Ambience · 雨声环境</span>
-            <input class="hp-slider" id="aud-rain" type="range" min="0" max="100" value="${Math.round(snd.rain * 100)}" />
-            <span class="hp-val" id="aud-rain-val">${pct(snd.rain)}</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Combat & SFX · 战斗音效</span>
+            <span class="hp-label">${t.soundSfx}</span>
             <input class="hp-slider" id="aud-sfx" type="range" min="0" max="100" value="${Math.round(snd.sfx * 100)}" />
             <span class="hp-val" id="aud-sfx-val">${pct(snd.sfx)}</span>
           </div>
           <div class="hp-row">
-            <span class="hp-label">Mute All Audio · 全部静音</span>
+            <span class="hp-label">${t.soundRain}</span>
+            <input class="hp-slider" id="aud-rain" type="range" min="0" max="100" value="${Math.round(snd.rain * 100)}" />
+            <span class="hp-val" id="aud-rain-val">${pct(snd.rain)}</span>
+          </div>
+          <div class="hp-row">
+            <span class="hp-label">${t.soundMute}</span>
             <label class="hp-check">
               <input id="aud-mute" type="checkbox" ${snd.muted ? 'checked' : ''} />
-              <span>${snd.muted ? 'Muted · 已静音' : 'Active · 开启'}</span>
+              <span>${snd.muted ? t.soundMutedOn : t.soundMutedOff}</span>
             </label>
           </div>
           <div class="hp-divider"></div>
           <div class="hp-row">
-            <span class="hp-label">Preview SFX · 音效试听</span>
+            <span class="hp-label">${t.soundPreview}</span>
             <div class="hp-btn-row">
-              <button type="button" class="hp-action-btn" id="btn-test-whip">Whip · 挥伞</button>
-              <button type="button" class="hp-action-btn" id="btn-test-splash">Puddle · 踩水</button>
-              <button type="button" class="hp-action-btn" id="btn-test-stomp">Knock · 沉敲</button>
+              <button type="button" class="hp-action-btn" id="btn-test-whip">${t.soundTestWhip}</button>
+              <button type="button" class="hp-action-btn" id="btn-test-splash">${t.soundTestPuddle}</button>
+              <button type="button" class="hp-action-btn" id="btn-test-stomp">${t.soundTestThump}</button>
             </div>
           </div>
         </div>
       `;
       this.bindSlider('#aud-master', '#aud-master-val', 'master');
-      this.bindSlider('#aud-rain', '#aud-rain-val', 'rain');
       this.bindSlider('#aud-sfx', '#aud-sfx-val', 'sfx');
+      this.bindSlider('#aud-rain', '#aud-rain-val', 'rain');
       const muteEl = this.contentPaneEl.querySelector('#aud-mute') as HTMLInputElement;
       muteEl.addEventListener('change', () => {
         this.cb.onChangeSound({ muted: muteEl.checked });
@@ -422,34 +385,77 @@ export class GameHUD {
       this.contentPaneEl.querySelector('#btn-test-whip')!.addEventListener('click', () => this.cb.onTestSound('whip'));
       this.contentPaneEl.querySelector('#btn-test-splash')!.addEventListener('click', () => this.cb.onTestSound('splash'));
       this.contentPaneEl.querySelector('#btn-test-stomp')!.addEventListener('click', () => this.cb.onTestSound('stomp'));
-    } else if (this.activeTab === 'controls') {
-      const labels: Record<KeybindAction, string> = {
-        moveLeft: 'Steer Left · 左移转向',
-        moveRight: 'Steer Right · 右移转向',
-        jump: 'Jump / Glide · 跳跃缓降',
-        dodge: 'Water-Shift · 穿水闪避',
-        skiff: 'Pogo Skiff · 乘伞突进 (30s)',
-        timeStop: 'Time Stop · 敲伞时停 (60s)',
-        phantom: 'Phantom · 化水虚影 (120s)',
-        interact: 'Enter / Exit · 进入建筑',
-      };
+    } else if (this.activeTab === 'display') {
       this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ CONTROLS · 按键操作 ✦</h3>
+        <h3 class="hp-heading">✦ ${t.tabs.display} ✦</h3>
+        <p class="hp-desc">${t.displayDesc}</p>
+        <div class="hp-choice-grid">
+          <button type="button" class="hp-choice-btn ${!isFs ? 'active' : ''}" id="btn-mode-windowed">${t.windowed}</button>
+          <button type="button" class="hp-choice-btn ${isFs ? 'active' : ''}" id="btn-mode-fullscreen">${t.fullscreen}</button>
+        </div>
+      `;
+      this.contentPaneEl.querySelector('#btn-mode-fullscreen')!.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        }
+        window.setTimeout(() => this.renderSettingsPane(), 180);
+      });
+      this.contentPaneEl.querySelector('#btn-mode-windowed')!.addEventListener('click', () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+        window.setTimeout(() => this.renderSettingsPane(), 180);
+      });
+    } else if (this.activeTab === 'resolution') {
+      const currentDim =
+        settings.resolution === 'auto'
+          ? `${Math.round(window.innerWidth)} × ${Math.round(window.innerHeight)}`
+          : formatResolutionLabel(settings.resolution, lang);
+      this.contentPaneEl.innerHTML = `
+        <h3 class="hp-heading">✦ ${t.tabs.resolution} ✦</h3>
+        <p class="hp-desc">${t.resolutionDesc}</p>
+        <div class="hp-choice-grid">
+          ${RESOLUTION_PRESETS.map(
+            (preset) => `
+              <button type="button" class="hp-choice-btn ${settings.resolution === preset ? 'active' : ''}" data-res="${preset}">
+                ${formatResolutionLabel(preset, lang)}
+              </button>
+            `
+          ).join('')}
+        </div>
+        <div class="hp-status-line">${t.resolutionActivePrefix}: <b>${currentDim}</b></div>
+      `;
+      this.contentPaneEl.querySelectorAll<HTMLButtonElement>('[data-res]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.cb.onChangeResolution(btn.dataset.res as ResolutionPreset);
+          this.renderSettingsPane();
+        });
+      });
+    } else {
+      // Tab 4: Keybinds (all 10 controls strictly in the active single language!)
+      this.contentPaneEl.innerHTML = `
+        <h3 class="hp-heading">✦ ${t.tabs.keybinds} ✦</h3>
         <div class="hp-keybind-grid">
           ${KEYBIND_ORDER.map((action) => {
             const listening = this.listeningKeybind === action;
-            const keyText = listening ? 'PRESS KEY…' : formatKeyCode(kb[action]);
+            const keyText = listening ? t.pressKey : formatKeyCode(kb[action]);
             return `
               <div class="hp-kb-row">
-                <span class="hp-kb-label">${labels[action]}</span>
+                <span class="hp-kb-label">${t.keybindLabels[action]}</span>
                 <button type="button" class="hp-kb-btn ${listening ? 'listening' : ''}" data-action="${action}">${keyText}</button>
               </div>
             `;
           }).join('')}
+          <div class="hp-kb-row hp-kb-fixed">
+            <span class="hp-kb-label">${t.fixedBindings.leftClickLabel}</span>
+            <span class="hp-kb-static">${t.fixedBindings.leftClickKey}</span>
+          </div>
+          <div class="hp-kb-row hp-kb-fixed">
+            <span class="hp-kb-label">${t.fixedBindings.rightClickLabel}</span>
+            <span class="hp-kb-static">${t.fixedBindings.rightClickKey}</span>
+          </div>
         </div>
-        <div class="hp-mouse-note">
-          LMB · 左键：3-Hit Diagonal Sweep (三连斜向横扫) &nbsp;|&nbsp; Hold RMB · 按住右键：0.22s Guard & 360° Aim &nbsp;|&nbsp; RMB + LMB：Heavy Thrust &nbsp;|&nbsp; S + A/D：Steer Pogo-Skiff (4.8s)
-        </div>
+        <div class="hp-mouse-note">${t.fixedBindings.escKey}: ${t.fixedBindings.escLabel} · ${t.keybindHint}</div>
       `;
       this.contentPaneEl.querySelectorAll<HTMLButtonElement>('.hp-kb-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -457,28 +463,6 @@ export class GameHUD {
           this.renderSettingsPane();
         });
       });
-    } else {
-      this.contentPaneEl.innerHTML = `
-        <h3 class="hp-heading">✦ GAMEPLAY · 游戏选项 ✦</h3>
-        <div class="hp-section">
-          <div class="hp-row">
-            <span class="hp-label">Vitality System · 生命机制</span>
-            <span class="hp-badge">3 Silver Pocket-Watch Seals · 三击阵亡 (无精力条)</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Umbrella Guard Startup · 举伞前摇</span>
-            <span class="hp-badge">0.22s Vulnerable Deploy · 精准防御反震</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Pogo-Skiff Steering · 乘伞操控</span>
-            <span class="hp-badge">4.8s Free A/D Steering · 自由左右转向</span>
-          </div>
-          <div class="hp-row">
-            <span class="hp-label">Interior Acoustics · 室内雨声遮挡</span>
-            <span class="hp-badge">3-Tier Web Audio Lowpass · 室外/有窗/地下</span>
-          </div>
-        </div>
-      `;
     }
   }
 
@@ -490,19 +474,6 @@ export class GameHUD {
       const n = Number(inp.value) / 100;
       val.textContent = `${Math.round(n * 100)}%`;
       this.cb.onChangeSound({ [key]: n });
-    });
-  }
-
-  private bindFullscreen(btnSel: string): void {
-    const btn = this.contentPaneEl.querySelector(btnSel) as HTMLButtonElement | null;
-    if (!btn) return;
-    btn.addEventListener('click', () => {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
-      window.setTimeout(() => this.renderSettingsPane(), 180);
     });
   }
 }

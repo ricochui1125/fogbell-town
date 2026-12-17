@@ -4,7 +4,9 @@ export type WeatherMode = 'heavy_fog' | 'drizzle' | 'storm_leaves' | 'tempest';
 
 export type AcousticEnvironment = 'outdoor' | 'indoor_windowed' | 'underground';
 
-export type Language = 'zh-CN' | 'zh-TW' | 'en';
+export type Language = 'zh' | 'en';
+
+export type ResolutionPreset = 'auto' | '1280x720' | '1600x900' | '1920x1080';
 
 export type KeybindAction =
   | 'moveLeft'
@@ -27,6 +29,7 @@ export interface SoundSettings {
 
 export interface UserSettings {
   language: Language;
+  resolution: ResolutionPreset;
   sound: SoundSettings;
   keybinds: KeybindMap;
 }

@@ -110,7 +110,6 @@ export class GlennController {
   public readonly skiffDuration = 4.8;
   public skiffCooldown = 0;
   private skiffLean = 0;
-  private skiffWakeTimer = 0;
   private customBounds: { xMin: number; xMax: number } | null = null;
 
   // E Deliberate Umbrella Stomp Time Stop (60s CD, 0.50s stomp -> 3s monochrome freeze)
@@ -518,8 +517,6 @@ export class GlennController {
     this.cameraShake = Math.max(this.cameraShake, 0.14);
 
     this.audio.playSkiffLaunch();
-    this.vfx.spawnSkiffAirCurrent(this.x, 0.24, this.facing);
-    this.vfx.spawnRipple(this.x, 1.4, 0.7, 0.28);
   }
 
   /**
@@ -580,10 +577,10 @@ export class GlennController {
       return;
     }
 
-    // Smooth volumetric 3/4 turn-around pivot (`turnBlend` sweeps -1 <-> +1 over ~0.15s!)
+    // Smooth volumetric 3/4 turn-around pivot (`turnBlend` sweeps -1 <-> +1 over ~0.12s!)
     const turnDiff = this.facing - this.turnBlend;
     if (Math.abs(turnDiff) > 0.002) {
-      const step = Math.sign(turnDiff) * Math.min(Math.abs(turnDiff), dt * 13.5);
+      const step = Math.sign(turnDiff) * Math.min(Math.abs(turnDiff), dt * 16.0);
       this.turnBlend = clamp(this.turnBlend + step, -1, 1);
     } else {
       this.turnBlend = this.facing;
@@ -680,8 +677,7 @@ export class GlennController {
         this.actionState = this.isGrounded ? 'idle' : 'fall';
       }
     } else if (this.actionState === 'skiff') {
-      // REQUIREMENT #2: Extended 4.8s Player-Controlled Inverted Open-Umbrella Pogo-Skiff Ride!
-      // Steer Left (`A`) -> face Left + lean Left; Steer Right (`D`) -> face Right + lean Right; release -> poised coast!
+      // Extended 4.8s Player-Controlled Inverted Open-Umbrella Pogo-Skiff Ride (clean sprite only, ZERO curves!)
       this.actionTimer += dt;
       const skiffMaxSpeed = 10.6;
       if (moveDir !== 0) {
@@ -689,33 +685,21 @@ export class GlennController {
         this.vx = lerp(this.vx, moveDir * skiffMaxSpeed, Math.min(1, dt * 7.2));
         this.skiffLean = lerp(this.skiffLean, moveDir, Math.min(1, dt * 8.5));
       } else {
-        // Gracefully decelerates to a poised hover-coast when no directional key is held
         this.vx = lerp(this.vx, 0, Math.min(1, dt * 3.8));
         this.skiffLean = lerp(this.skiffLean, 0, Math.min(1, dt * 6.0));
       }
 
       this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
-      this.y = 0; // Smooth level hover glide above wet cobblestones — ZERO bouncing!
+      this.y = 0;
       this.vy = 0;
       this.isGrounded = true;
-
-      this.skiffWakeTimer -= dt;
-      if (this.skiffWakeTimer <= 0 && Math.abs(this.vx) > 1.2) {
-        this.skiffWakeTimer = 0.055;
-        const travelDir: 1 | -1 = this.vx >= 0 ? 1 : -1;
-        this.vfx.spawnSkiffAirCurrent(this.x, 0.22, travelDir);
-        this.vfx.spawnRipple(this.x, 1.05, 0.52, 0.24);
-      }
 
       if (this.actionTimer >= this.actionDuration) {
         this.actionState = 'idle';
         this.skiffLean = 0;
-        this.landingTimer = this.landingDuration * 0.85; // graceful dismount landing cushion!
+        this.landingTimer = this.landingDuration * 0.85;
         const mat = getFloorMaterial(this.location, this.x);
         this.audio.playFootstep(mat, 1.15);
-        if (this.location === 'exterior' && mat === 'cobble') {
-          this.vfx.spawnRipple(this.x, 0.9, 0.52, 0.25);
-        }
       }
     } else if (this.actionState === 'dodge') {
       this.actionTimer += dt;

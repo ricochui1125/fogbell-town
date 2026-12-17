@@ -1,6 +1,13 @@
-import { KeybindAction, KeybindMap, Language, SoundSettings, UserSettings } from '../types/game';
+import {
+  KeybindAction,
+  KeybindMap,
+  Language,
+  ResolutionPreset,
+  SoundSettings,
+  UserSettings,
+} from '../types/game';
 
-const STORAGE_KEY = 'fogbell_town_settings_v2';
+const STORAGE_KEY = 'fogbell_town_settings_v3';
 
 export const DEFAULT_KEYBINDS: KeybindMap = {
   moveLeft: 'KeyA',
@@ -22,7 +29,8 @@ export const DEFAULT_SOUND: SoundSettings = {
 
 export function createDefaultSettings(): UserSettings {
   return {
-    language: 'zh-CN',
+    language: 'zh',
+    resolution: 'auto',
     sound: { ...DEFAULT_SOUND },
     keybinds: { ...DEFAULT_KEYBINDS },
   };
@@ -40,11 +48,11 @@ export class SettingsStore {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return def;
-      const parsed = JSON.parse(raw) as Partial<UserSettings>;
-      const lang: Language =
-        parsed.language === 'zh-CN' || parsed.language === 'zh-TW' || parsed.language === 'en'
-          ? parsed.language
-          : def.language;
+      const parsed = JSON.parse(raw) as Partial<UserSettings> & { language?: string };
+      const lang: Language = parsed.language === 'en' ? 'en' : 'zh';
+      const validRes: ResolutionPreset[] = ['auto', '1280x720', '1600x900', '1920x1080'];
+      const resolution: ResolutionPreset =
+        parsed.resolution && validRes.includes(parsed.resolution) ? parsed.resolution : def.resolution;
       const sound: SoundSettings = {
         master: clamp01(parsed.sound?.master, def.sound.master),
         rain: clamp01(parsed.sound?.rain, def.sound.rain),
@@ -58,7 +66,7 @@ export class SettingsStore {
           if (typeof val === 'string' && val.length > 0) keybinds[k] = val;
         }
       }
-      return { language: lang, sound, keybinds };
+      return { language: lang, resolution, sound, keybinds };
     } catch {
       return def;
     }
@@ -77,6 +85,11 @@ export class SettingsStore {
     this.save();
   }
 
+  public setResolution(res: ResolutionPreset): void {
+    this.data.resolution = res;
+    this.save();
+  }
+
   public setSound(partial: Partial<SoundSettings>): void {
     this.data.sound = {
       ...this.data.sound,
@@ -88,7 +101,6 @@ export class SettingsStore {
   public rebind(action: KeybindAction, newCode: string): void {
     if (!newCode || newCode === 'Escape') return;
     const prevCode = this.data.keybinds[action];
-    // Swap cleanly if another action already used newCode
     for (const k of Object.keys(this.data.keybinds) as KeybindAction[]) {
       if (k !== action && this.data.keybinds[k] === newCode) {
         this.data.keybinds[k] = prevCode;
@@ -99,7 +111,8 @@ export class SettingsStore {
   }
 
   public restoreDefaults(): void {
-    this.data = createDefaultSettings();
+    const keepLang = this.data.language;
+    this.data = { ...createDefaultSettings(), language: keepLang };
     this.save();
   }
 }
