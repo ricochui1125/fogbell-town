@@ -49,7 +49,8 @@ export class SettingsStore {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return def;
       const parsed = JSON.parse(raw) as Partial<UserSettings> & { language?: string };
-      const lang: Language = parsed.language === 'en' ? 'en' : 'zh';
+      const lang: Language =
+        parsed.language === 'en' ? 'en' : parsed.language === 'zh-TW' ? 'zh-TW' : 'zh';
       const validRes: ResolutionPreset[] = ['auto', '1280x720', '1600x900', '1920x1080'];
       const resolution: ResolutionPreset =
         parsed.resolution && validRes.includes(parsed.resolution) ? parsed.resolution : def.resolution;

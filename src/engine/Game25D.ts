@@ -11,11 +11,13 @@ import {
 } from '../types/game';
 import {
   ALL_CHECKPOINTS,
+  STAGES,
   findNearbyCheckpoint,
   findNearbyStagePortal,
   getCheckpointById,
   getStage,
 } from '../world/WorldStages';
+import { validateWorldMaps } from '../world/MapValidator';
 import { ArtBank, createArtBank } from '../world/ArtAssets';
 import { SettingsStore } from '../config/SettingsStore';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -33,15 +35,15 @@ interface LightingTint {
 const TINTS: Record<LightingMode, LightingTint> = {
   overcast: {
     mistColor: [110, 132, 152],
-    atmosphereGlaze: [16, 26, 40, 0.04],
+    atmosphereGlaze: [16, 26, 40, 0.03],
   },
   twilight: {
     mistColor: [86, 84, 112],
-    atmosphereGlaze: [24, 18, 42, 0.08],
+    atmosphereGlaze: [24, 18, 42, 0.07],
   },
   fullmoon: {
     mistColor: [74, 102, 134],
-    atmosphereGlaze: [10, 18, 36, 0.06],
+    atmosphereGlaze: [10, 18, 36, 0.05],
   },
 };
 
@@ -51,7 +53,7 @@ interface PendingTransition {
 }
 
 const CHECKPOINT_STORAGE_KEY = 'fogbell_town_checkpoints_v2';
-const PANORAMA_BASE_WORLD_H = 14.8; // Guarantees 0.855 * drawH >= groundScreenY across all viewports (ZERO top/bottom bars!)
+const VIEWPORT_WORLD_HEIGHT = 14.4; // Matches exact 16:9 panels (25.6m × 14.4m -> 0.00% aspect distortion!)
 
 function clamp(v: number, lo: number, hi: number): number {
   if (!Number.isFinite(v)) return (lo + hi) * 0.5;
@@ -63,14 +65,14 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * 14-Stage Seamless 20–24 Panel Stitched Panorama 2.5D Engine for Fogbell Town (`雾钟镇：深渊挽歌`):
- * - Every stage renders edge-to-edge unique hand-painted panels (`scaleX = +1` ALWAYS — strictly ZERO horizontal mirroring,
- *   ZERO pasted cutout sticker props, ZERO coded waterfalls, and 100% empty boss arenas!).
- * - Auto-Activating Environmental Checkpoints (`lantern`, `candelabra`, `sconce`): walking past an unlit fixture
- *   automatically kindles it, records respawn, restores all 3 Silver Pocket-Watch HP icons, and opens Fast Travel on `[F]`.
- * - Zone-Specific Background Music & Audio Crossfading: exterior rain, harbor surf, muffled tenement rain + creaks,
- *   solemn Cathedral pipe-organ & choral pad, echoing subterranean sewer water drips (0% rain!), and abyssal cavern rumble.
- * - Developer Mode (`F1` or `~`): all 14 checkpoints lit/unlocked, 0s skill cooldowns, infinite HP, minimal `DEV` badge.
+ * Crisp 16:9 Lossless Multi-Panel 2.5D Engine for Fogbell Town (`雾钟镇：深渊挽歌`):
+ * - Runs `validateWorldMaps(STAGES)` on startup to assert ZERO duplicate panel URLs and ZERO horizontal flips.
+ * - Renders every unique lossless 16:9 PNG panel strictly at its real natural aspect ratio:
+ *     `scale = viewportHeight / img.naturalHeight; drawWidth = img.naturalWidth * scale;`
+ *   placed strictly edge-to-edge (`nextX = prevX + prevDrawWidth`, `+1px` hairline seam fill only — ZERO stretching!).
+ * - Strict hard-blocked `[minWalkableX, maxWalkableX]` collision walls at both ends of every map (NO walking off edges).
+ * - Explicit `[F]`-only stage transitions with full input lock during fade-to-black AND clean unloading of the
+ *   previous map's decoded images (`art.unloadStage`) for fluent 60 FPS performance.
  */
 export class Game25D {
   private readonly canvas: HTMLCanvasElement;
@@ -90,9 +92,9 @@ export class Game25D {
   private H = 720;
   private dpr = 1;
   private ppu = 50;
-  private groundScreenY = 605;
+  private groundScreenY = 616;
 
-  private camX = 16;
+  private camX = 12.8;
   private camY = 0;
 
   private realElapsed = 0;
@@ -103,6 +105,7 @@ export class Game25D {
   private settingsOpen = false;
   private fastTravelOpen = false;
   private devMode = false;
+  private lastDevToggleMs = 0;
 
   // Environmental Checkpoint progression state (persisted in localStorage)
   private readonly unlockedCheckpoints = new Set<string>();
@@ -112,17 +115,21 @@ export class Game25D {
   private toastTimer = 0;
 
   private curMist: [number, number, number] = [110, 132, 152];
-  private curGlaze: [number, number, number, number] = [16, 26, 40, 0.04];
+  private curGlaze: [number, number, number, number] = [16, 26, 40, 0.03];
 
   private fadeOpacity = 0;
   private transitionPhase: 'idle' | 'out' | 'in' = 'idle';
   private pendingTransition: PendingTransition | null = null;
+  private transitionCooldown = 0;
 
   // Underground echoing water-drip AUDIO timer (ZERO coded vertical waterfall lines!)
   private undergroundDripTimer = 1.8;
   private fogbellTimer = 13;
 
   constructor(canvas: HTMLCanvasElement, hudContainer: HTMLElement) {
+    // Startup anti-duplication, zero-flip & boundary validation assertion across all 14 stages!
+    validateWorldMaps(STAGES);
+
     this.canvas = canvas;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Failed to initialize 2D Canvas context.');
@@ -181,7 +188,7 @@ export class Game25D {
       },
       onTriggerSkill: (action) => {
         this.audio.unlock();
-        if (this.isPaused() || this.transitionPhase === 'out') return;
+        if (this.isPaused() || this.isInputLocked()) return;
         this.controller.triggerSkill(action);
       },
     });
@@ -189,7 +196,7 @@ export class Game25D {
     this.handleResize();
     this.snapCameraImmediate();
     const startStage = this.controller.currentStage;
-    this.art.preloadStageWindow(startStage.id, startStage.panelCount, Math.floor(this.camX / startStage.panelWorldW));
+    this.art.preloadStageWindow(startStage.id, startStage.panels, Math.floor(this.camX / startStage.panelWorldW));
     this.vfx.recenterWorldWeather(this.camX);
     this.bindEvents();
   }
@@ -205,6 +212,11 @@ export class Game25D {
 
   private isPaused(): boolean {
     return this.settingsOpen || this.fastTravelOpen;
+  }
+
+  /** Strict input lock during fade transitions so holding F or A/D can never double-trigger or bounce back */
+  private isInputLocked(): boolean {
+    return this.transitionPhase !== 'idle' || this.transitionCooldown > 0;
   }
 
   private loadCheckpointProgress(): void {
@@ -247,6 +259,9 @@ export class Game25D {
   }
 
   private toggleDevMode(): void {
+    const now = performance.now();
+    if (now - this.lastDevToggleMs < 180) return;
+    this.lastDevToggleMs = now;
     this.devMode = !this.devMode;
     this.controller.setDevMode(this.devMode);
     const t = TRANSLATIONS[this.settingsStore.data.language];
@@ -264,7 +279,7 @@ export class Game25D {
 
   private beginFastTravelToCheckpoint(cpId: string): void {
     const cp = getCheckpointById(cpId);
-    if (!cp) return;
+    if (!cp || this.transitionPhase !== 'idle') return;
     this.fastTravelOpen = false;
     if (cp.stageId === this.controller.stageId) {
       this.controller.x = cp.x;
@@ -274,7 +289,7 @@ export class Game25D {
     this.activeCheckpointId = cp.id;
     this.saveCheckpointProgress();
     const destStage = getStage(cp.stageId);
-    this.art.preloadStageWindow(destStage.id, destStage.panelCount, Math.floor(cp.x / destStage.panelWorldW));
+    this.art.preloadStageWindow(destStage.id, destStage.panels, Math.floor(cp.x / destStage.panelWorldW));
     this.pendingTransition = { toStage: cp.stageId, targetX: cp.x };
     this.transitionPhase = 'out';
     this.controller.clearInputs();
@@ -298,8 +313,9 @@ export class Game25D {
     this.worldCanvas.width = this.canvas.width;
     this.worldCanvas.height = this.canvas.height;
 
-    this.ppu = clamp(this.H / 14.4, 42, 86);
-    this.groundScreenY = Math.round(this.H * 0.845);
+    // Exact 1:1 vertical-to-world scaling: viewportHeight = 14.4m -> 16:9 panel width = 25.6m (ZERO stretching!)
+    this.ppu = this.H / VIEWPORT_WORLD_HEIGHT;
+    this.groundScreenY = Math.round(this.H * 0.855);
   };
 
   private bindEvents(): void {
@@ -350,10 +366,12 @@ export class Game25D {
         e.preventDefault();
       }
       if (e.code === this.settingsStore.data.keybinds.interact && !e.repeat) {
-        this.tryInteractNearby();
+        if (!this.isInputLocked()) {
+          this.tryInteractNearby();
+        }
         return;
       }
-      if (this.transitionPhase === 'out') return;
+      if (this.isInputLocked()) return;
       this.controller.onKeyDown(e.code);
     });
 
@@ -369,7 +387,7 @@ export class Game25D {
     this.canvas.addEventListener('mousedown', (e) => {
       this.audio.unlock();
       if (e.button === 2) e.preventDefault();
-      if (this.isPaused() || this.transitionPhase === 'out') return;
+      if (this.isPaused() || this.isInputLocked()) return;
       const rect = this.canvas.getBoundingClientRect();
       this.controller.onMouseMove(e.clientX - rect.left, e.clientY - rect.top);
       this.controller.onMouseDown(e.button);
@@ -389,14 +407,12 @@ export class Game25D {
   }
 
   /**
-   * Auto-Activate Environmental Checkpoint on Pass-Through (ZERO `[F]` press required to unlock!):
-   * Walking within `2.15m` of an unlit Street Lantern, Sanctuary Candelabra, or Oil Sconce automatically
-   * ignites it with warm amber light, saves respawn checkpoint, and restores all 3 Silver Pocket-Watch HP icons.
+   * Auto-Activate Environmental Checkpoint on Pass-Through (ZERO `[F]` press required to unlock!).
    */
   private checkAutoActivateCheckpoint(stage: StageDef): void {
     const cp = stage.checkpoint;
     if (this.unlockedCheckpoints.has(cp.id)) return;
-    if (Math.abs(this.controller.x - cp.x) <= 2.15) {
+    if (Math.abs(this.controller.x - cp.x) <= 2.2) {
       this.unlockedCheckpoints.add(cp.id);
       this.activeCheckpointId = cp.id;
       this.saveCheckpointProgress();
@@ -409,12 +425,16 @@ export class Game25D {
     }
   }
 
+  /**
+   * Explicit `[F]` Interaction ONLY:
+   * - Already-lit environmental checkpoint -> Single-Language Fast-Travel Menu
+   * - Baked-in exit door / gate / stairwell / moored ship -> Fade-to-black stage transition
+   */
   private tryInteractNearby(): void {
-    if (this.transitionPhase !== 'idle') return;
+    if (this.isInputLocked()) return;
     const stageId = this.controller.stageId;
     const gx = this.controller.x;
 
-    // 1. Check Already-Lit Environmental Checkpoint -> Open Single-Language Fast-Travel Menu!
     const cp = findNearbyCheckpoint(stageId, gx);
     if (cp && (this.devMode || this.unlockedCheckpoints.has(cp.id))) {
       this.activeCheckpointId = cp.id;
@@ -425,12 +445,11 @@ export class Game25D {
       return;
     }
 
-    // 2. Check Naturally Baked Stage Portals (Moored Ship, Tenement Door, Cathedral Doors, Spiral Stair, Basement Stairwell, Reliquary Door, East Arch, Altar Sluice)
     const portal = findNearbyStagePortal(stageId, gx);
     if (!portal) return;
 
     const destStage = getStage(portal.toStage);
-    this.art.preloadStageWindow(destStage.id, destStage.panelCount, Math.floor(portal.targetX / destStage.panelWorldW));
+    this.art.preloadStageWindow(destStage.id, destStage.panels, Math.floor(portal.targetX / destStage.panelWorldW));
     this.pendingTransition = { toStage: portal.toStage, targetX: portal.targetX };
     this.transitionPhase = 'out';
     this.controller.clearInputs();
@@ -469,31 +488,49 @@ export class Game25D {
     if (this.checkpointFlashTimer > 0) {
       this.checkpointFlashTimer = Math.max(0, this.checkpointFlashTimer - realDt);
     }
+    if (this.transitionCooldown > 0) {
+      this.transitionCooldown = Math.max(0, this.transitionCooldown - realDt);
+    }
 
     const simDt = this.isPaused() ? 0 : realDt;
     this.realElapsed += simDt;
 
     if (simDt > 0) {
-      // 1. Fade-to-black stage / fast-travel transitions
+      // 1. Fade-to-black explicit [F] stage transition + previous map memory unload!
       if (this.transitionPhase === 'out') {
-        this.fadeOpacity = Math.min(1, this.fadeOpacity + simDt * 3.0);
+        this.fadeOpacity = Math.min(1, this.fadeOpacity + simDt * 2.4);
         if (this.fadeOpacity >= 1 && this.pendingTransition) {
+          const prevStageId = this.controller.stageId;
           const dest = this.pendingTransition;
           this.pendingTransition = null;
+
+          // Unload old map's decoded lossless PNGs cleanly to keep memory fast & 60 FPS fluent!
+          if (prevStageId !== dest.toStage) {
+            this.art.unloadStage(prevStageId);
+          }
+
           this.controller.moveToStage(dest.toStage, dest.targetX);
           this.snapCameraImmediate();
+          const newStage = this.controller.currentStage;
+          this.art.preloadStageWindow(
+            newStage.id,
+            newStage.panels,
+            Math.floor(this.camX / newStage.panelWorldW)
+          );
           this.vfx.recenterWorldWeather(this.camX);
           this.transitionPhase = 'in';
         }
       } else if (this.transitionPhase === 'in') {
-        this.fadeOpacity = Math.max(0, this.fadeOpacity - simDt * 2.6);
+        this.fadeOpacity = Math.max(0, this.fadeOpacity - simDt * 2.3);
         if (this.fadeOpacity <= 0) {
           this.transitionPhase = 'idle';
+          this.transitionCooldown = 0.22; // Brief post-fade guard against accidental double-F bounce!
+          this.controller.clearInputs();
         }
       }
 
-      // 2. Player physics & combat
-      if (this.transitionPhase !== 'out') {
+      // 2. Player physics & combat (strictly locked during fade transition!)
+      if (this.transitionPhase === 'idle') {
         this.controller.update(simDt, this.realElapsed, this.screenToWorld);
       }
 
@@ -501,27 +538,27 @@ export class Game25D {
       const worldDt = this.controller.timeStop.active ? 0 : simDt;
       this.worldElapsed += worldDt;
 
-      // 3. Auto-activate environmental checkpoint upon walking past it (ZERO [F] needed to unlock!)
+      // 3. Auto-activate environmental checkpoint upon walking past it
       if (this.transitionPhase === 'idle') {
         this.checkAutoActivateCheckpoint(stage);
       }
 
-      // 4. Smooth Hollow Knight-style stage camera clamped cleanly inside the 20–24 panel panorama bounds
+      // 4. Smooth camera clamped strictly inside the exact stitched map width [0 .. totalStageW]
       const halfViewM = (this.W * 0.5) / this.ppu;
-      const totalStageW = stage.panelCount * stage.panelWorldW;
+      const totalStageW = stage.panels.length * stage.panelWorldW;
       const leadX = clamp(this.controller.vx * 0.14, -1.3, 1.3);
-      const minCam = Math.max(halfViewM, stage.xMin - 2.0 + halfViewM);
-      const maxCam = Math.min(totalStageW - halfViewM, stage.xMax + 2.0 - halfViewM);
+      const minCam = halfViewM;
+      const maxCam = totalStageW - halfViewM;
       const targetCamX =
         minCam <= maxCam
           ? clamp(this.controller.x + leadX, minCam, maxCam)
           : totalStageW * 0.5;
-      const targetCamY = Math.max(0, (this.controller.y - 1.4) * 0.25);
+      const targetCamY = 0; // Keep exact 16:9 horizon locked flush to viewport top/bottom (zero vertical gap!)
       this.camX = lerp(this.camX, targetCamX, Math.min(1, simDt * 6.2));
-      this.camY = lerp(this.camY, targetCamY, Math.min(1, simDt * 4.5));
+      this.camY = lerp(this.camY, targetCamY, Math.min(1, simDt * 6.0));
 
-      // Keep nearby stitched panorama panels preloaded seamlessly ahead of camera
-      this.art.preloadStageWindow(stage.id, stage.panelCount, Math.floor(this.camX / stage.panelWorldW));
+      // Stream neighboring panels ahead of the camera
+      this.art.preloadStageWindow(stage.id, stage.panels, Math.floor(this.camX / stage.panelWorldW));
 
       // 5. Smooth stage mist & glaze tint
       const tgt = TINTS[stage.lighting];
@@ -540,12 +577,16 @@ export class Game25D {
         this.glennRig.getRainShield()
       );
 
-      // 7. Echoing subterranean water-drip AUDIO in Basement (B1–B3) & Abyssal Reservoir (B4) — ZERO coded falling lines!
+      // 7. Echoing subterranean water-drip AUDIO in Basement (B1–B3) & Reservoir (B4) — ZERO coded waterfalls!
       if ((stage.music === 'sewer_drips' || stage.music === 'abyssal_cavern') && worldDt > 0) {
         this.undergroundDripTimer -= worldDt;
         if (this.undergroundDripTimer <= 0) {
           this.undergroundDripTimer = 1.6 + Math.random() * 2.4;
-          const dripX = clamp(this.controller.x + (Math.random() - 0.5) * 14, stage.xMin + 2, stage.xMax - 2);
+          const dripX = clamp(
+            this.controller.x + (Math.random() - 0.5) * 14,
+            stage.minWalkableX + 1,
+            stage.maxWalkableX - 1
+          );
           this.vfx.spawnRipple(dripX, 0.52, 0.6, 0.28);
           this.audio.playUndergroundDrip();
         }
@@ -570,10 +611,10 @@ export class Game25D {
       );
     }
 
-    // 10. Build nearby [F] prompt (dead-center on lit Environmental Checkpoint or naturally baked Stage Portal!)
+    // 10. Build nearby [F] prompt centered dead-on lit Environmental Checkpoint or baked Exit Portal
     const t = TRANSLATIONS[this.settingsStore.data.language];
     let nearbyPrompt: WorldPromptSnapshot | null = null;
-    if (this.transitionPhase === 'idle' && !this.isPaused()) {
+    if (!this.isInputLocked() && !this.isPaused()) {
       const cp = findNearbyCheckpoint(this.controller.stageId, this.controller.x);
       if (cp && (this.devMode || this.unlockedCheckpoints.has(cp.id))) {
         const promptWorldY = cp.fixture === 'sconce' ? cp.mountY + 2.35 : cp.fixture === 'candelabra' ? 3.55 : 4.35;
@@ -625,9 +666,9 @@ export class Game25D {
   private snapCameraImmediate(): void {
     const stage = this.controller.currentStage;
     const halfViewM = (this.W * 0.5) / this.ppu;
-    const totalStageW = stage.panelCount * stage.panelWorldW;
-    const minCam = Math.max(halfViewM, stage.xMin - 2.0 + halfViewM);
-    const maxCam = Math.min(totalStageW - halfViewM, stage.xMax + 2.0 - halfViewM);
+    const totalStageW = stage.panels.length * stage.panelWorldW;
+    const minCam = halfViewM;
+    const maxCam = totalStageW - halfViewM;
     this.camX =
       minCam <= maxCam
         ? clamp(this.controller.x, minCam, maxCam)
@@ -650,7 +691,7 @@ export class Game25D {
     targetCtx.imageSmoothingQuality = 'high';
     targetCtx.translate(shakeX, shakeY);
 
-    this.renderStitchedStage(targetCtx, this.controller.currentStage, !useTimeStopComposite);
+    this.renderTrueAspectStage(targetCtx, this.controller.currentStage, !useTimeStopComposite);
     targetCtx.restore();
 
     if (useTimeStopComposite) {
@@ -716,10 +757,10 @@ export class Game25D {
   }
 
   // ============================================================================
-  // SEAMLESS 20–24 PANEL STITCHED PANORAMA STAGE RENDERER
-  // (ZERO horizontal mirroring, ZERO pasted cutout stickers, ZERO coded waterfalls!)
+  // TRUE 16:9 NATURAL ASPECT-RATIO MULTI-PANEL STAGE RENDERER
+  // (ZERO vertical stretching, ZERO horizontal flip, ZERO crossfade blur, ZERO stickers!)
   // ============================================================================
-  private renderStitchedStage(
+  private renderTrueAspectStage(
     ctx: CanvasRenderingContext2D,
     stage: StageDef,
     drawGlennInline: boolean
@@ -732,30 +773,25 @@ export class Game25D {
     ctx.fillStyle = '#090e16';
     ctx.fillRect(0, 0, W, H);
 
-    // 1. Edge-to-edge stitched panorama panels (`scaleX = +1` ALWAYS, aligned strictly on `groundY = 0.855 * panelDrawH`!)
-    const panelDrawW = stage.panelWorldW * ppu;
-    const minNeededForTop = (gY + 4) / 0.855;
-    const minNeededForBot = (H - gY + 4) / 0.145;
-    const panelDrawH = Math.max(PANORAMA_BASE_WORLD_H * ppu, minNeededForTop, minNeededForBot);
-    const topY = gY - panelDrawH * 0.855;
-
+    const panels = stage.panels;
     const halfViewM = (W * 0.5) / ppu + 2.0;
-    const firstPanel = clamp(Math.floor((this.camX - halfViewM) / stage.panelWorldW), 0, stage.panelCount - 1);
-    const lastPanel = clamp(Math.ceil((this.camX + halfViewM) / stage.panelWorldW), 0, stage.panelCount - 1);
+    const firstPanel = clamp(Math.floor((this.camX - halfViewM) / stage.panelWorldW), 0, panels.length - 1);
+    const lastPanel = clamp(Math.ceil((this.camX + halfViewM) / stage.panelWorldW), 0, panels.length - 1);
 
     for (let i = firstPanel; i <= lastPanel; i++) {
       const worldX0 = i * stage.panelWorldW;
       const [sx0] = this.toScreen(worldX0, 0);
-      const img = this.art.getStagePanel(stage.id, i);
-      if (img) {
-        // Strictly edge-to-edge (+1px subpixel overlap only to prevent hairlines, ZERO mirroring!)
-        ctx.drawImage(img, sx0, topY, panelDrawW + 1.2, panelDrawH);
-      }
+      const img = this.art.getStagePanel(stage.id, panels[i]);
+      if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        // Strict real aspect-ratio scaling: ZERO stretching (`拉长`), edge-to-edge `+1px` hairline seam fill only!
+        const scale = H / img.naturalHeight;
+        const drawWidth = img.naturalWidth * scale;
+        ctx.drawImage(img, Math.round(sx0), 0, Math.ceil(drawWidth) + 1, H);
 
-      // Live outside rain clipped strictly inside painted window panes on windowed interiors (Maps 4, 7, 8)
-      // Skips any area near baked masonry portals so rain NEVER falls across solid stone doorways!
-      if (stage.windowRainStyle && stage.windowRainStyle !== 'none') {
-        this.drawPanelWindowRain(ctx, stage, i, sx0, topY, panelDrawW, panelDrawH);
+        // Live outside rain clipped strictly inside painted window panes on windowed interiors (Maps 4, 7, 8)
+        if (stage.windowRainStyle && stage.windowRainStyle !== 'none') {
+          this.drawPanelWindowRain(ctx, stage, i, sx0, 0, drawWidth, H);
+        }
       }
     }
 
@@ -765,17 +801,17 @@ export class Game25D {
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 2. Subtle live ambient lantern shimmer on baked light sources (zero sticker sprites!)
+    // Subtle live ambient lantern shimmer on baked light sources (zero sticker props!)
     for (const light of stage.ambientLights) {
       const [lx, ly] = this.toScreen(light.x, light.y);
       if (lx < -260 || lx > W + 260) continue;
-      this.drawLanternHalo(ctx, lx, ly, light.radius * ppu * 0.25, light.tone, light.x * 3.7, 0.55);
+      this.drawLanternHalo(ctx, lx, ly, light.radius * ppu * 0.24, light.tone, light.x * 3.7, 0.5);
     }
 
-    // 3. Auto-Activating Zone-Matched Environmental Checkpoint (`lantern` / `candelabra` / `sconce`)
+    // Zone-Matched Auto-Activating Environmental Checkpoint (`lantern` / `candelabra` / `sconce`)
     this.renderEnvironmentalCheckpoint(ctx, stage, gY);
 
-    // 4. Wet ground ripples & outdoor / shattered-roof mid-layer rain + maple leaves
+    // Wet ground ripples & outdoor / shattered-roof mid-layer rain + drifting crimson maple leaves
     this.vfx.drawRipples(ctx, this.toScreen, ppu);
     if (stage.acoustic === 'outdoor') {
       this.vfx.drawRainLayer(ctx, 'mid', this.toScreen, W, stage.weather, this.glennRig.getRainShield());
@@ -784,7 +820,7 @@ export class Game25D {
       }
     }
 
-    // 5. Headless Gentleman Glenn Winston & strictly forward painterly PNG slash VFX
+    // Headless Gentleman Glenn Winston & strictly forward painterly PNG slash VFX
     if (drawGlennInline) {
       this.glennRig.draw(
         ctx,
@@ -795,7 +831,7 @@ export class Game25D {
       this.vfx.drawCombatVFX(ctx, this.art.slashVfx, this.toScreen, ppu, this.realElapsed);
     }
 
-    // 6. Foreground atmospheric mist, FG rain & drifting painted crimson maple leaves (outdoor / shattered-roof only!)
+    // Foreground atmospheric mist, FG rain & drifting painted crimson maple leaves (outdoor / shattered-roof only!)
     if (stage.acoustic === 'outdoor') {
       this.renderForegroundAtmosphere(ctx, gY, stage);
     }
@@ -814,7 +850,6 @@ export class Game25D {
     const drawW = sprite.worldW * this.ppu;
     const drawH = sprite.worldH * this.ppu;
 
-    // Ground contact shadow strictly for floor-standing fixtures (`lantern` & `candelabra`)
     if (cp.mountY <= 0.05) {
       ctx.save();
       const sh = ctx.createRadialGradient(sx, gY + 2, 2, sx, gY + 2, drawW * 0.52);
@@ -827,32 +862,29 @@ export class Game25D {
       ctx.restore();
     }
 
-    // Draw fixture anchored cleanly at its bottom base `mountSy` (`gY` for ground, wall height for sconce!)
     ctx.drawImage(sprite.img, sx - drawW * 0.5, mountSy - drawH + 2, drawW, drawH);
 
-    // Warm golden bloom & wet ground puddle reflection ONLY when kindled/lit!
     if (isLit) {
       const pulseBoost =
         this.checkpointFlashTimer > 0
           ? 1 + Math.sin(clamp(this.checkpointFlashTimer / 1.25, 0, 1) * Math.PI) * 0.78
           : 1.0;
       const glowY = mountSy - pair.glowOffsetY * this.ppu;
-      this.drawLanternHalo(ctx, sx, glowY, this.ppu * 2.55 * pulseBoost, 'amber', cp.order * 17, 0.92);
+      this.drawLanternHalo(ctx, sx, glowY, this.ppu * 2.45 * pulseBoost, 'amber', cp.order * 17, 0.88);
 
-      // Soft warm amber reflection on the wet floor beneath the kindled beacon
       const roadH = Math.max(76, this.H - gY + 24);
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, gY + 1, this.W, roadH);
       ctx.clip();
       ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(sx, gY + roadH * 0.34, 4, sx, gY + roadH * 0.38, this.ppu * 2.1 * pulseBoost);
-      rg.addColorStop(0, 'rgba(255, 198, 98, 0.26)');
-      rg.addColorStop(0.55, 'rgba(230, 140, 48, 0.1)');
+      const rg = ctx.createRadialGradient(sx, gY + roadH * 0.34, 4, sx, gY + roadH * 0.38, this.ppu * 2.0 * pulseBoost);
+      rg.addColorStop(0, 'rgba(255, 198, 98, 0.24)');
+      rg.addColorStop(0.55, 'rgba(230, 140, 48, 0.09)');
       rg.addColorStop(1, 'rgba(200, 110, 32, 0)');
       ctx.fillStyle = rg;
       ctx.beginPath();
-      ctx.ellipse(sx, gY + roadH * 0.36, this.ppu * 1.65 * pulseBoost, roadH * 0.42, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, gY + roadH * 0.36, this.ppu * 1.55 * pulseBoost, roadH * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -870,23 +902,30 @@ export class Game25D {
     const style = stage.windowRainStyle;
     if (!style || style === 'none') return;
 
-    const panelCenterWorldX = (panelIdx + 0.5) * stage.panelWorldW;
-    // Never draw window rain streaks over any baked masonry doorway / stairwell bay!
-    for (const portal of stage.portals) {
-      if (Math.abs(portal.x - panelCenterWorldX) < 5.6) return;
-    }
+    const panelStartX = panelIdx * stage.panelWorldW;
+    const isNearPortal = (nx: number): boolean => {
+      const wx = panelStartX + nx * stage.panelWorldW;
+      for (const p of stage.portals) {
+        if (Math.abs(p.x - wx) < 4.5) return true;
+      }
+      return false;
+    };
 
     if (style === 'cathedral_amber') {
-      for (const nx of [0.25, 0.75]) {
-        this.drawClippedOutsideWindowRain(ctx, sx0 + pw * nx, topY + ph * 0.65, pw * 0.19, ph * 0.39, true);
+      const windowNxs = panelIdx === 0 ? [0.495, 0.752] : [0.12, 0.31, 0.69, 0.88];
+      for (const nx of windowNxs) {
+        if (isNearPortal(nx)) continue;
+        this.drawClippedOutsideWindowRain(ctx, sx0 + pw * nx, topY + ph * 0.655, pw * 0.095, ph * 0.4, true);
       }
     } else if (style === 'tenement_mullion') {
-      for (const nx of [0.35, 0.72]) {
-        this.drawClippedOutsideWindowRain(ctx, sx0 + pw * nx, topY + ph * 0.59, pw * 0.16, ph * 0.33, true);
+      for (const nx of [0.31, 0.42, 0.53]) {
+        if (isNearPortal(nx)) continue;
+        this.drawClippedOutsideWindowRain(ctx, sx0 + pw * nx, topY + ph * 0.6, pw * 0.068, ph * 0.34, true);
       }
     } else if (style === 'belfry_storm') {
-      if (panelIdx % 2 === 0) {
-        this.drawClippedOutsideWindowRain(ctx, sx0 + pw * 0.48, topY + ph * 0.74, pw * 0.24, ph * 0.5, true);
+      for (const nx of [0.14, 0.86]) {
+        if (isNearPortal(nx)) continue;
+        this.drawClippedOutsideWindowRain(ctx, sx0 + pw * nx, topY + ph * 0.76, pw * 0.09, ph * 0.52, true);
       }
     }
   }
@@ -953,7 +992,6 @@ export class Game25D {
     const emerald: [number, number, number] = [108, 244, 204];
     const crimson: [number, number, number] = [255, 130, 140];
 
-    // Kindled Environmental Checkpoint casts warm amber rim light onto Glenn!
     if (this.devMode || this.unlockedCheckpoints.has(stage.checkpoint.id)) {
       addLight(stage.checkpoint.x, 9.0, 0.95, amber);
     }
@@ -1002,7 +1040,7 @@ export class Game25D {
     ctx.lineCap = 'round';
     const xSpan = w + 48;
     const ySpan = h + 44;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 22; i++) {
       const seedX = ((i * 73.13 + cx * 0.17) % xSpan + xSpan) % xSpan;
       const seedY = ((i * 139.7 + cx * 0.31) % ySpan + ySpan) % ySpan;
       const spd = 310 + (i % 5) * 48;

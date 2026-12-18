@@ -685,13 +685,14 @@ export class GameHUD {
         });
       });
     } else {
-      const activeLangName = lang === 'en' ? 'English' : '简体中文';
+      const activeLangName = lang === 'en' ? 'English' : lang === 'zh-TW' ? '繁體中文' : '简体中文';
       this.contentPaneEl.innerHTML = `
         <h3 class="hp-heading">✦ ${t.tabs.language} ✦</h3>
         <p class="hp-desc">${t.languageDesc}</p>
-        <div class="hp-choice-grid">
+        <div class="hp-choice-grid hp-choice-grid-3">
           <button type="button" class="hp-choice-btn ${lang === 'en' ? 'active' : ''}" id="btn-lang-en">English</button>
           <button type="button" class="hp-choice-btn ${lang === 'zh' ? 'active' : ''}" id="btn-lang-zh">简体中文</button>
+          <button type="button" class="hp-choice-btn ${lang === 'zh-TW' ? 'active' : ''}" id="btn-lang-zh-tw">繁體中文</button>
         </div>
         <div class="hp-status-line">${t.languageActivePrefix}: <b>${activeLangName}</b></div>
       `;
@@ -700,6 +701,9 @@ export class GameHUD {
       });
       this.contentPaneEl.querySelector('#btn-lang-zh')!.addEventListener('click', () => {
         this.cb.onChangeLanguage('zh');
+      });
+      this.contentPaneEl.querySelector('#btn-lang-zh-tw')!.addEventListener('click', () => {
+        this.cb.onChangeLanguage('zh-TW');
       });
     }
   }

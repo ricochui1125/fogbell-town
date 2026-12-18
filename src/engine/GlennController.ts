@@ -58,7 +58,7 @@ function lerp(a: number, b: number, t: number): number {
  */
 export class GlennController {
   public stageId: StageId = 'map1_entry_plaza';
-  public x = 12.0; // Starts at Map 1: Town Entry & Flooded Plaza, poised facing right toward the plaza & first street lantern!
+  public x = 9.5; // Starts inside Map 1 left entry archway, facing right toward plaza & first street lantern!
   public y = 0;
   public vx = 0;
   public vy = 0;
@@ -329,7 +329,7 @@ export class GlennController {
   public moveToStage(newStageId: StageId, targetX: number): void {
     const stage = getStage(newStageId);
     this.stageId = newStageId;
-    this.x = clamp(targetX, stage.xMin, stage.xMax);
+    this.x = clamp(targetX, stage.minWalkableX, stage.maxWalkableX);
     this.y = 0;
     this.vx = 0;
     this.vy = 0;
@@ -340,7 +340,7 @@ export class GlennController {
     this.skiffLean = 0;
     this.landingTimer = 0;
     // Face cleanly inward into the newly entered stage
-    const mid = (stage.xMin + stage.xMax) * 0.5;
+    const mid = (stage.minWalkableX + stage.maxWalkableX) * 0.5;
     this.facing = this.x <= mid ? 1 : -1;
     this.turnBlend = this.facing;
     // Cancel active time stop cleanly across stage transitions
@@ -708,7 +708,21 @@ export class GlennController {
     const openSpeed = this.actionState === 'heavy_thrust' ? 32 : 14;
     this.umbrellaOpenAmount = lerp(this.umbrellaOpenAmount, targetOpen, Math.min(1, dt * openSpeed));
 
-    const bounds = { xMin: stage.xMin, xMax: stage.xMax };
+    // STRICT HARD PHYSICAL MAP WALLS: block walking, jumping, dodging, lunging & skiff gliding past [minWalkableX, maxWalkableX]
+    const minWall = stage.minWalkableX;
+    const maxWall = stage.maxWalkableX;
+    const stepXWithHardWalls = (deltaT: number): void => {
+      const nextX = this.x + this.vx * deltaT;
+      if (nextX <= minWall) {
+        this.x = minWall;
+        if (this.vx < 0) this.vx = 0;
+      } else if (nextX >= maxWall) {
+        this.x = maxWall;
+        if (this.vx > 0) this.vx = 0;
+      } else {
+        this.x = nextX;
+      }
+    };
     const moveDir = (this.isRightHeld() ? 1 : 0) - (this.isLeftHeld() ? 1 : 0);
 
     // =========================================================================
@@ -718,7 +732,7 @@ export class GlennController {
       this.actionTimer += dt;
       this.hurtAmount = Math.max(0, 1 - this.actionTimer / this.actionDuration);
       this.vx = lerp(this.vx, 0, Math.min(1, dt * 7.5));
-      this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      stepXWithHardWalls(dt);
       this.integrateGravityFlatGround(dt);
       if (this.actionTimer >= this.actionDuration) {
         this.hurtAmount = 0;
@@ -736,7 +750,7 @@ export class GlennController {
         this.skiffLean = lerp(this.skiffLean, 0, Math.min(1, dt * 6.0));
       }
 
-      this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      stepXWithHardWalls(dt);
       this.y = 0;
       this.vy = 0;
       this.isGrounded = true;
@@ -751,7 +765,7 @@ export class GlennController {
       this.actionTimer += dt;
       const p = clamp(this.actionTimer / this.actionDuration, 0, 1);
       this.vx = lerp(this.facing * 17.2, this.facing * 5.0, p);
-      this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      stepXWithHardWalls(dt);
       this.vy -= 22 * dt;
       this.y = Math.max(0, this.y + this.vy * dt);
       if (this.y <= 0) {
@@ -775,7 +789,7 @@ export class GlennController {
     } else if (this.actionState === 'timestop_cast') {
       this.actionTimer += dt;
       this.vx = lerp(this.vx, 0, dt * 12);
-      this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      stepXWithHardWalls(dt);
       this.integrateGravityFlatGround(dt);
 
       // Exact 0.50s solid umbrella-tip ground knock -> UNTOUCHED E stomp sound + 3s grayscale freeze!
@@ -799,7 +813,7 @@ export class GlennController {
     } else if (this.actionState === 'jump_anticipation') {
       this.actionTimer += dt;
       this.vx = lerp(this.vx, moveDir * 5.2, Math.min(1, dt * 8));
-      this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      stepXWithHardWalls(dt);
       if (moveDir !== 0) this.setFacing(moveDir > 0 ? 1 : -1);
 
       if (this.actionTimer >= this.actionDuration) {
@@ -833,7 +847,7 @@ export class GlennController {
       }
 
       this.vx = lerp(this.vx, 0, dt * (this.actionState === 'heavy_thrust' ? 5.2 : 8.2));
-      this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      stepXWithHardWalls(dt);
       this.integrateGravityFlatGround(dt);
       if (this.actionTimer >= this.actionDuration) {
         if (this.queuedAttack) this.executeComboHit();
@@ -865,8 +879,17 @@ export class GlennController {
       const openEnough = this.guardState === 'active' || this.umbrellaOpenAmount > 0.55;
       this.isGliding = !this.isGrounded && this.vy < 0 && openEnough;
 
-      this.x = clamp(this.x + this.vx * dt, bounds.xMin, bounds.xMax);
+      stepXWithHardWalls(dt);
       this.integrateGravityFlatGround(dt);
+    }
+
+    // Final invariant clamp so Glenn can never leave [minWalkableX, maxWalkableX]
+    if (this.x < minWall) {
+      this.x = minWall;
+      if (this.vx < 0) this.vx = 0;
+    } else if (this.x > maxWall) {
+      this.x = maxWall;
+      if (this.vx > 0) this.vx = 0;
     }
 
     if (['idle', 'walk', 'jump', 'fall', 'glide'].includes(this.actionState)) {

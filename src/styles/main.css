@@ -149,7 +149,7 @@ body,
 /* === MINIMAL SLEEK BOTTOM-CENTER SKILL COOLDOWN ROW: S (30s), E (60s), Q (120s) === */
 .skill-cd-row {
   position: absolute;
-  bottom: 18px;
+  bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -691,6 +691,11 @@ body,
   margin-top: 6px;
 }
 
+.hp-choice-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
 .hp-choice-btn {
   padding: 13px 16px;
   background: linear-gradient(180deg, rgba(32, 34, 42, 0.9), rgba(16, 18, 24, 0.96));
@@ -702,6 +707,12 @@ body,
   letter-spacing: 0.12em;
   cursor: pointer;
   transition: all 0.16s ease;
+}
+
+.hp-choice-grid-3 .hp-choice-btn {
+  padding: 13px 10px;
+  font-size: 13.5px;
+  letter-spacing: 0.08em;
 }
 
 .hp-choice-btn:hover {

@@ -66,9 +66,8 @@ export interface TranslationPack {
 }
 
 /**
- * STRICTLY SINGLE-LANGUAGE TRANSLATIONS:
- * When `lang === 'en'`, ONLY English text is rendered across HUD, prompts, Fast Travel, and Settings.
- * When `lang === 'zh'`, ONLY Simplified Chinese text is rendered across HUD, prompts, Fast Travel, and Settings.
+ * STRICTLY SINGLE-LANGUAGE TRANSLATIONS (`zh` 简体中文 | `zh-TW` 繁體中文 | `en` English):
+ * Displays strictly ONE language at a time across HUD, prompts, Fast Travel, and Settings.
  */
 export const TRANSLATIONS: Record<Language, TranslationPack> = {
   zh: {
@@ -165,6 +164,102 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       map12_b3_vault: { title: 'B3 · 十月培养库', subtitle: '排列着十月陈酿玻璃培养柱的幽暗地下长廊' },
       map13_high_altar: { title: '至高圣坛', subtitle: '碎裂穹顶直面满月狂风骤雨 · 教皇王座屹立其上' },
       map14_b4_reservoir: { title: 'B4 · 深渊水库', subtitle: '圣坛正下方的幽深海窟 · 巨型铁链横亘暗潮之上' },
+    },
+  },
+  'zh-TW': {
+    gameTitle: '霧鐘鎮：深淵輓歌',
+    settingsTitle: '設定',
+    tabs: {
+      sound: '聲音',
+      display: '顯示模式',
+      resolution: '解析度',
+      keybinds: '按鍵',
+      language: '語言',
+    },
+    skillTooltips: {
+      skiff: '乘傘突進 · 30秒冷卻',
+      timeStop: '敲傘時停 · 60秒冷卻',
+      phantom: '化水虛影 · 120秒冷卻',
+    },
+    soundMaster: '主音量',
+    soundSfx: '音效音量',
+    soundRain: '環境與音樂',
+    soundMute: '靜音',
+    soundMutedOn: '已靜音',
+    soundMutedOff: '開啟',
+    displayDesc: '切換沉浸全螢幕模式或視窗化顯示',
+    fullscreen: '全螢幕',
+    windowed: '視窗化',
+    resolutionDesc: '選擇渲染解析度預設或自動配合目前螢幕',
+    resolutionAuto: '自動',
+    resolutionActivePrefix: '目前輸出',
+    languageDesc: '切換遊戲介面、提示與選單的顯示語言',
+    languageActivePrefix: '目前語言',
+    keybindHint: '點擊按鍵槽後按新鍵重綁',
+    pressKey: '請按鍵…',
+    restoreDefaults: '恢復預設',
+    returnToGame: '返回',
+    keybindLabels: {
+      moveLeft: '向左移動 / 轉向',
+      moveRight: '向右移動 / 轉向',
+      jump: '跳躍 / 開傘緩降',
+      dodge: '穿水閃避',
+      skiff: '乘傘突進（30秒）',
+      timeStop: '敲傘時停（60秒）',
+      phantom: '化水虛影（120秒）',
+      interact: '互動 / 切換區域',
+    },
+    fixedBindings: {
+      leftClickKey: '左鍵',
+      leftClickLabel: '三連收傘橫掃',
+      rightClickKey: '按住右鍵',
+      rightClickLabel: '舉傘防禦 / 右鍵+左鍵重刺',
+      escKey: 'ESC',
+      escLabel: '開啟 / 關閉設定',
+    },
+    doorActions: {
+      enter: '進入',
+      exit: '離開',
+      descend: '下行至',
+      ascend: '登上',
+      travel: '前往',
+      sail: '登船前往',
+    },
+    checkpointTravelAction: '快速傳送',
+    checkpointNames: {
+      lantern: '古舊鐵藝街燈',
+      candelabra: '聖殿黃銅燭臺',
+      sconce: '地窖壁掛油燈',
+    },
+    fastTravelTitle: '庇護燈火 · 快速傳送',
+    fastTravelSubtitle: '選擇已點亮的區域燈火即可立刻前往',
+    fastTravelCurrent: '目前位置',
+    fastTravelDevNote: '開發者模式已啟用 · 全部 14 處區域燈火已點亮',
+    fastTravelClose: '關閉',
+    toastCheckpointLit: '庇護燈火已點燃 · 重生點已記錄 · 生命已恢復',
+    toastDevOn: '開發者模式已開啟（全燈火點亮 · 無冷卻 · 無限生命）',
+    toastDevOff: '開發者模式已關閉',
+    actGroups: {
+      act1: '第一幕 · 霧鐘鎮外城',
+      cathedral: '聖所大教堂 · 主殿與上層',
+      basement: '大教堂地下建築群',
+      summit: '至高聖壇與最深處',
+    },
+    stages: {
+      map1_entry_plaza: { title: '鎮口積水廣場', subtitle: '永不停歇的溫熱暴雨籠罩著霧鐘鎮入口與舊碼頭' },
+      map2_harbor_pier: { title: '霧隱舊港棧橋', subtitle: '海霧深處潮濕腐朽的舊碼頭與木棧道' },
+      map3_flooded_avenue: { title: '積水石板街與舊宅區', subtitle: '廢棄的維多利亞連排公寓與濕滑石板大道' },
+      map4_mariners_tenement: { title: '舊水手公寓', subtitle: '窗外暴雨綿綿 · 室內餘燼微明' },
+      map5_fish_market: { title: '下沉魚市與逆流排水廣場', subtitle: '石造引水渠與潮濕魚市向大教堂延伸' },
+      map6_cathedral_steps: { title: '大教堂石階廣場', subtitle: '滿月風暴下的聖所大教堂宏偉正門' },
+      map7_cathedral_nave: { title: '聖所大教堂 · 主殿', subtitle: '琥珀金彩窗映雨痕 · 通往鐘樓、聖物室與地窖的中樞大廳' },
+      map8_bell_tower: { title: '鏽蝕鐘樓', subtitle: '高窗風暴低鳴 · 氧化青銅巨鐘懸於穹頂' },
+      map9_crimson_reliquary: { title: '緋紅聖物室', subtitle: '隔絕風雨的無窗秘窟 · 塵封的聖器與早期檔案' },
+      map10_b1_cistern: { title: 'B1 · 逆流蓄水池', subtitle: '大教堂地底無窗水庫 · 幽深石窟水聲低迴' },
+      map11_b2_labs: { title: 'B2 · 煉金與人體實驗區', subtitle: '沸騰的蒸餾罐與冰冷的煉金手術廊' },
+      map12_b3_vault: { title: 'B3 · 十月培養庫', subtitle: '排列著十月陳釀玻璃培養柱的幽暗地下長廊' },
+      map13_high_altar: { title: '至高聖壇', subtitle: '碎裂穹頂直面滿月狂風驟雨 · 教皇王座屹立其上' },
+      map14_b4_reservoir: { title: 'B4 · 深淵水庫', subtitle: '聖壇正下方的幽深海窟 · 巨型鐵鍊橫亙暗潮之上' },
     },
   },
   en: {

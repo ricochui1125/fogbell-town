@@ -1,4 +1,5 @@
 import { CheckpointFixtureKind, StageId } from '../types/game';
+import { validateLoadedPanelImage } from './MapValidator';
 
 export interface ArtAssetEntry {
   img: HTMLImageElement;
@@ -22,8 +23,10 @@ export interface CheckpointFixturePair {
 }
 
 export interface StagePanelEntry {
+  url: string;
   img: HTMLImageElement;
   loaded: boolean;
+  disposed: boolean;
 }
 
 export interface ArtBank {
@@ -36,9 +39,11 @@ export interface ArtBank {
   /** 4 High-DPI Painterly Silver-and-Mist Slash VFX Sprites (strictly forward-oriented) */
   slashVfx: SlashVfxBank;
 
-  /** On-demand lazy streaming cache for 20–24 panel stitched panoramas per stage */
-  getStagePanel: (stageId: StageId, index: number) => HTMLImageElement | null;
-  preloadStageWindow: (stageId: StageId, panelCount: number, centerIndex: number) => void;
+  /** On-demand memory-safe streaming cache for unique lossless 16:9 PNG panels */
+  getStagePanel: (stageId: StageId, panelUrl: string) => HTMLImageElement | null;
+  preloadStageWindow: (stageId: StageId, panels: string[], centerIndex: number) => void;
+  /** Cleanly unloads decoded image memory for a departed map on [F] stage transition */
+  unloadStage: (stageId: StageId) => void;
 }
 
 function loadAsset(relPath: string, worldW: number, worldH: number): ArtAssetEntry {
@@ -53,44 +58,50 @@ function loadAsset(relPath: string, worldW: number, worldH: number): ArtAssetEnt
 }
 
 export function createArtBank(): ArtBank {
-  // Persistent per-stage panel cache so revisiting any stage renders instantaneously with zero re-fetch flicker
-  const stageCache = new Map<StageId, Map<number, StagePanelEntry>>();
+  const stageCache = new Map<StageId, Map<string, StagePanelEntry>>();
 
-  const ensureStageMap = (stageId: StageId): Map<number, StagePanelEntry> => {
+  const ensureStageMap = (stageId: StageId): Map<string, StagePanelEntry> => {
     let map = stageCache.get(stageId);
     if (!map) {
-      map = new Map<number, StagePanelEntry>();
+      map = new Map<string, StagePanelEntry>();
       stageCache.set(stageId, map);
     }
     return map;
   };
 
-  const requestPanel = (stageId: StageId, index: number): StagePanelEntry => {
+  const requestPanel = (stageId: StageId, panelUrl: string): StagePanelEntry => {
     const map = ensureStageMap(stageId);
-    let entry = map.get(index);
-    if (!entry) {
+    let entry = map.get(panelUrl);
+    if (!entry || entry.disposed) {
       const img = new Image();
-      entry = { img, loaded: false };
+      entry = { url: panelUrl, img, loaded: false, disposed: false };
       img.decoding = 'async';
-      const pad = String(index).padStart(2, '0');
-      const baseSrc = `./assets/stages/${stageId}/p${pad}.webp`;
       let retries = 0;
+
       img.onload = () => {
-        entry!.loaded = true;
-      };
-      img.onerror = () => {
-        if (retries < 3) {
-          retries++;
-          const delayMs = retries * 500;
-          window.setTimeout(() => {
-            if (!entry!.loaded) {
-              img.src = `${baseSrc}?r=${retries}`;
-            }
-          }, delayMs);
+        if (entry!.disposed) return;
+        if (validateLoadedPanelImage(stageId, panelUrl, img)) {
+          entry!.loaded = true;
         }
       };
-      img.src = baseSrc;
-      map.set(index, entry);
+
+      img.onerror = () => {
+        if (entry!.disposed) return;
+        if (retries < 3) {
+          retries++;
+          const delayMs = retries * 450;
+          window.setTimeout(() => {
+            if (!entry!.disposed && !entry!.loaded) {
+              img.src = `${panelUrl}?r=${retries}`;
+            }
+          }, delayMs);
+        } else {
+          console.error(`[Fogbell ArtBank] Failed to load panel image: ${panelUrl}`);
+        }
+      };
+
+      img.src = panelUrl;
+      map.set(panelUrl, entry);
     }
     return entry;
   };
@@ -101,19 +112,16 @@ export function createArtBank(): ArtBank {
     // 3 Zone-Matched Hand-Painted Environmental Checkpoints (unlit dormant -> glowing warm amber when lit!)
     checkpoints: {
       lantern: {
-        // 125x332 -> aspect 0.3765 -> stately wrought-iron street / harbor beacon
         unlit: loadAsset('checkpoints/lantern_unlit.png', 1.48, 3.93),
         lit: loadAsset('checkpoints/lantern_lit.png', 1.48, 3.93),
         glowOffsetY: 3.18,
       },
       candelabra: {
-        // 179x316 -> aspect 0.566 -> ornate brass cathedral / sanctuary candelabra
         unlit: loadAsset('checkpoints/candelabra_unlit.png', 1.62, 2.86),
         lit: loadAsset('checkpoints/candelabra_lit.png', 1.62, 2.98),
         glowOffsetY: 2.38,
       },
       sconce: {
-        // 167x270 -> aspect 0.618 -> wall-mounted iron oil lamp / alchemical glass sconce
         unlit: loadAsset('checkpoints/sconce_unlit.png', 1.22, 1.98),
         lit: loadAsset('checkpoints/sconce_lit.png', 1.22, 1.98),
         glowOffsetY: 1.22,
@@ -128,18 +136,34 @@ export function createArtBank(): ArtBank {
       thrust: loadAsset('vfx/slash_thrust.png', 4.4, 1.28),
     },
 
-    getStagePanel(stageId: StageId, index: number): HTMLImageElement | null {
-      const entry = requestPanel(stageId, index);
-      return entry.loaded ? entry.img : null;
+    getStagePanel(stageId: StageId, panelUrl: string): HTMLImageElement | null {
+      const entry = requestPanel(stageId, panelUrl);
+      return entry.loaded && !entry.disposed ? entry.img : null;
     },
 
-    preloadStageWindow(stageId: StageId, panelCount: number, centerIndex: number): void {
-      const clamped = Math.max(0, Math.min(panelCount - 1, centerIndex));
-      // Stream visible panels + 2 neighboring panels on each side (~45m = 2 full screens!)
-      for (let d = 0; d <= 2; d++) {
-        if (clamped + d < panelCount) requestPanel(stageId, clamped + d);
-        if (d > 0 && clamped - d >= 0) requestPanel(stageId, clamped - d);
+    preloadStageWindow(stageId: StageId, panels: string[], centerIndex: number): void {
+      if (panels.length === 0) return;
+      const clamped = Math.max(0, Math.min(panels.length - 1, centerIndex));
+      // Preload active 16:9 panel + immediate neighbors (±1 full screen = 76.8m coverage, minimal RAM/bandwidth burst)
+      for (let d = 0; d <= 1; d++) {
+        if (clamped + d < panels.length) requestPanel(stageId, panels[clamped + d]);
+        if (d > 0 && clamped - d >= 0) requestPanel(stageId, panels[clamped - d]);
       }
+    },
+
+    unloadStage(stageId: StageId): void {
+      const map = stageCache.get(stageId);
+      if (!map) return;
+      for (const entry of map.values()) {
+        entry.disposed = true;
+        entry.loaded = false;
+        entry.img.onload = null;
+        entry.img.onerror = null;
+        // Release decoded bitmap memory cleanly for Steam/web 60 FPS stability
+        entry.img.src = '';
+      }
+      map.clear();
+      stageCache.delete(stageId);
     },
   };
 }

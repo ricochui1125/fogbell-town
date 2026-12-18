@@ -15,7 +15,8 @@ export type StageMusicKind =
 
 export type CheckpointFixtureKind = 'lantern' | 'candelabra' | 'sconce';
 
-export type Language = 'zh' | 'en';
+/** Strictly single-language UI selection: Simplified Chinese, Traditional Chinese, or English */
+export type Language = 'zh' | 'zh-TW' | 'en';
 
 export type ResolutionPreset = 'auto' | '1280x720' | '1600x900' | '1920x1080';
 
@@ -46,8 +47,8 @@ export interface UserSettings {
 }
 
 /**
- * 14 Expansive Hollow Knight-Scale Stages (20–24 unique stitched panorama panels each,
- * 180m–216m wide, zero horizontal mirroring, zero pasted stickers, 100% empty of bosses/creatures).
+ * 14 Connected 2.5D Stages across Fogbell Town, Sanctum Cathedral,
+ * Cathedral Basement Complex (strictly inside Cathedral), High Altar & Abyssal Reservoir.
  */
 export type StageId =
   | 'map1_entry_plaza'
@@ -93,7 +94,7 @@ export interface StagePortalDef {
   id: string;
   fromStage: StageId;
   toStage: StageId;
-  /** Exact world X aligned dead-center on the naturally painted doorway / ship / stairway / gate / sluice */
+  /** Exact world X aligned dead-center on the baked doorway / ship / stairway / gate / sluice */
   x: number;
   targetX: number;
   actionKind: DoorwayActionKind;
@@ -107,7 +108,7 @@ export interface EnvironmentalCheckpointDef {
   stageId: StageId;
   order: number; // 1..14
   x: number;
-  /** Zone-matched fixture: wrought-iron lantern (streets/pier), brass candelabra (cathedral/tenement), oil sconce (basement/reservoir) */
+  /** Zone-matched fixture: street lantern (streets/pier), brass candelabra (cathedral/tenement), oil sconce (basement/reservoir) */
   fixture: CheckpointFixtureKind;
   /** World height above groundY (0 for ground fixtures, ~2.1m for wall-mounted oil sconces) */
   mountY: number;
@@ -125,12 +126,19 @@ export interface StageDef {
   order: number; // 1..14
   actGroup: StageActGroup;
   mode: 'exterior' | 'interior_hall';
-  /** Number of unique edge-to-edge stitched panorama panels (`20..24`), strictly ZERO horizontal mirroring */
-  panelCount: number;
-  /** World meters spanned by each `768×504` stitched panel (`9.0m`) */
+  /**
+   * Ordered list of STRICTLY UNIQUE lossless 16:9 PNG panel URLs (`./assets/maps/<stageId>/panel_01.png`...).
+   * Validated at startup by `MapValidator.ts` for zero duplicates and zero horizontal mirroring.
+   */
+  panels: string[];
+  /** Explicit safeguard: background panels MUST NEVER be horizontally flipped */
+  allowPanelFlip: false;
+  /** World meters spanned by each native 16:9 widescreen panel (`25.6m` at `viewportHeight = 14.4m`) */
   panelWorldW: number;
-  xMin: number;
-  xMax: number;
+  /** Hard physical left collision wall just inside the starting structure/door (no walk-off transitions!) */
+  minWalkableX: number;
+  /** Hard physical right collision wall just inside the final-panel end wall/door/ship rail */
+  maxWalkableX: number;
   spawnX: number;
   acoustic: AcousticEnvironment;
   music: StageMusicKind;
