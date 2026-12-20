@@ -13,8 +13,6 @@ export type StageMusicKind =
   | 'sewer_drips'
   | 'abyssal_cavern';
 
-export type CheckpointFixtureKind = 'lantern' | 'candelabra' | 'sconce';
-
 /** Strictly single-language UI selection: Simplified Chinese, Traditional Chinese, or English */
 export type Language = 'zh' | 'zh-TW' | 'en';
 
@@ -28,6 +26,7 @@ export type KeybindAction =
   | 'skiff'
   | 'timeStop'
   | 'phantom'
+  | 'mapTravel'
   | 'interact';
 
 export type KeybindMap = Record<KeybindAction, string>;
@@ -103,17 +102,6 @@ export interface StagePortalDef {
   isHatch?: boolean;
 }
 
-export interface EnvironmentalCheckpointDef {
-  id: string;
-  stageId: StageId;
-  order: number; // 1..14
-  x: number;
-  /** Zone-matched fixture: street lantern (streets/pier), brass candelabra (cathedral/tenement), oil sconce (basement/reservoir) */
-  fixture: CheckpointFixtureKind;
-  /** World height above groundY (0 for ground fixtures, ~2.1m for wall-mounted oil sconces) */
-  mountY: number;
-}
-
 export interface StageAmbientLight {
   x: number;
   y: number;
@@ -149,7 +137,6 @@ export interface StageDef {
   windowRainStyle?: 'none' | 'cathedral_amber' | 'tenement_mullion' | 'belfry_storm';
   /** World light positions solely for Glenn rim-lighting & subtle live glow shimmer */
   ambientLights: StageAmbientLight[];
-  checkpoint: EnvironmentalCheckpointDef;
   portals: StagePortalDef[];
 }
 
@@ -170,7 +157,7 @@ export interface SkillCooldownInfo {
 }
 
 export interface WorldPromptSnapshot {
-  kind: 'portal' | 'checkpoint_travel';
+  kind: 'portal';
   actionText: string;
   targetText: string;
   screenX: number;
@@ -187,8 +174,8 @@ export interface HudSnapshot {
   settings: UserSettings;
   settingsOpen: boolean;
   devMode: boolean;
-  fastTravelOpen: boolean;
-  unlockedCheckpointIds: string[];
-  activeCheckpointId: string;
+  mapMenuOpen: boolean;
+  inCombat: boolean;
+  discoveredStages: StageId[];
   toastText: string | null;
 }

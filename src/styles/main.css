@@ -270,6 +270,47 @@ body,
   border-color: rgba(128, 114, 92, 0.36);
 }
 
+.cd-divider {
+  width: 1px;
+  height: 40px;
+  align-self: center;
+  background: linear-gradient(180deg, transparent, rgba(184, 155, 106, 0.52), transparent);
+  margin: 0 2px;
+}
+
+.cd-combat-lock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(34, 8, 14, 0.72);
+  color: #e67882;
+  font-size: 18px;
+  font-weight: 700;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.cd-slot.combat-locked .cd-icon-box {
+  border-color: rgba(168, 42, 56, 0.72);
+}
+
+.cd-slot.combat-locked .cd-icon-box svg {
+  opacity: 0.32;
+  filter: grayscale(80%);
+}
+
+.cd-slot.combat-locked .cd-combat-lock {
+  opacity: 1;
+}
+
+.cd-slot.combat-locked .cd-key {
+  color: #b46a72;
+  border-color: rgba(168, 42, 56, 0.56);
+}
+
 .cd-slot.ready-pulse .cd-icon-box {
   animation: cdReadyPulse 0.7s ease-out;
 }
@@ -285,7 +326,7 @@ body,
   }
 }
 
-/* === FLOATING WORLD PORTAL / CHECKPOINT PROMPT === */
+/* === FLOATING WORLD PORTAL PROMPT === */
 .door-prompt {
   position: absolute;
   transform: translate(-50%, -100%);
@@ -367,7 +408,7 @@ body,
   white-space: nowrap;
 }
 
-/* === DARK-OBSIDIAN SINGLE-LANGUAGE SANCTUARY LIGHT FAST-TRAVEL OVERLAY === */
+/* === DARK-OBSIDIAN SINGLE-LANGUAGE [X] WORLD MAP FAST-TRAVEL OVERLAY === */
 .fast-travel-overlay {
   position: fixed;
   inset: 0;
@@ -464,7 +505,7 @@ body,
   transition: all 0.16s ease;
 }
 
-.ft-dest-btn:hover {
+.ft-dest-btn.unlocked:hover {
   border-color: #f4dfae;
   background: linear-gradient(180deg, rgba(114, 24, 34, 0.88), rgba(54, 12, 18, 0.95));
   color: #ffffff;
@@ -473,6 +514,20 @@ body,
 .ft-dest-btn.current {
   border-color: rgba(242, 208, 146, 0.78);
   background: linear-gradient(180deg, rgba(84, 20, 30, 0.65), rgba(34, 12, 18, 0.88));
+}
+
+.ft-dest-btn.locked {
+  opacity: 0.46;
+  cursor: not-allowed;
+  border-color: rgba(110, 118, 132, 0.24);
+  background: linear-gradient(180deg, rgba(16, 19, 26, 0.78), rgba(10, 12, 18, 0.88));
+  color: #8f96a3;
+}
+
+.ft-dest-btn.locked .ft-dest-num {
+  color: #7c8494;
+  border-color: rgba(110, 118, 132, 0.26);
+  background: rgba(110, 118, 132, 0.08);
 }
 
 .ft-dest-num {
@@ -494,6 +549,12 @@ body,
 .ft-here-tag {
   font-size: 10px;
   color: #ffe3a8;
+  letter-spacing: 0.08em;
+}
+
+.ft-lock-tag {
+  font-size: 10px;
+  color: #8b93a2;
   letter-spacing: 0.08em;
 }
 

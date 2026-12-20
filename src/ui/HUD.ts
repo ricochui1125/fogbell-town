@@ -7,13 +7,13 @@ import {
   StageActGroup,
   StageId,
 } from '../types/game';
-import { ALL_CHECKPOINTS, STAGES } from '../world/WorldStages';
+import { STAGE_ORDER, STAGES } from '../world/WorldStages';
 import { TRANSLATIONS, formatKeyCode, formatResolutionLabel } from '../i18n/translations';
 
 export interface HudCallbacks {
   onToggleSettings: (open?: boolean) => void;
-  onCloseFastTravel: () => void;
-  onFastTravelToCheckpoint: (checkpointId: string) => void;
+  onToggleMapMenu: (open?: boolean) => void;
+  onFastTravelToStage: (stageId: StageId) => void;
   onToggleDevMode: () => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeSound: (partial: Partial<SoundSettings>) => void;
@@ -45,6 +45,7 @@ const KEYBIND_ORDER: KeybindAction[] = [
   'skiff',
   'timeStop',
   'phantom',
+  'mapTravel',
   'interact',
 ];
 
@@ -57,12 +58,12 @@ interface CdSlotRefs {
 }
 
 /**
- * Minimalist HUD + Bottom Skill CD Row + Environmental Checkpoint Fast-Travel Menu + 5-Tab Settings UI (`ESC`):
+ * Minimalist HUD + Bottom Skill Bar (S/E/Q + X World Map Travel) + 14-Stage World Map Overlay + 5-Tab Settings UI (`ESC`):
  * - Top-Left HUD: ONLY the 3 Silver Pocket-Watch HP Icons (character name removed; NO stamina bar!).
  * - Minimal Corner `DEV` Indicator: visible ONLY when Developer Mode (`F1` / `~`) is active; hidden when off.
- * - Bottom-Center Skill Cooldown Row: 3 slots (`S` 30s, `E` 60s, `Q` 120s; 0s clear/ready in Dev Mode).
- * - Fast-Travel Modal: clean single-language dark-obsidian overlay listing all lit environmental checkpoints.
- * - 5-Tab Single-Language Settings (`ESC`): NO Preview Clips buttons, NO top language pill, strictly 1 language at a time.
+ * - Bottom-Center Skill Row: `S` (30s), `E` (60s), `Q` (120s), and `X` (World Map Travel, locked during combat).
+ * - World Map Travel Modal (`X`): shows all 14 stages — undiscovered stages are visibly locked until visited once!
+ * - 5-Tab Single-Language Settings (`ESC`): NO Preview Clips, NO top language pill, strictly 1 language at a time.
  */
 export class GameHUD {
   private readonly root: HTMLElement;
@@ -70,6 +71,8 @@ export class GameHUD {
 
   private readonly sealEls: HTMLElement[] = [];
   private readonly cdSlots = new Map<CdSkillKey, CdSlotRefs>();
+  private readonly mapSkillBtn: HTMLButtonElement;
+  private readonly mapSkillKeyEl: HTMLElement;
   private readonly devBadgeEl: HTMLButtonElement;
   private readonly toastEl: HTMLElement;
 
@@ -82,7 +85,7 @@ export class GameHUD {
   private readonly zoneSubEl: HTMLElement;
   private readonly fadeCurtainEl: HTMLElement;
 
-  // Environmental Checkpoint Fast-Travel Overlay
+  // World Map Fast-Travel Overlay (`X` Skill)
   private readonly travelOverlayEl: HTMLElement;
   private readonly travelTitleEl: HTMLElement;
   private readonly travelSubEl: HTMLElement;
@@ -101,7 +104,7 @@ export class GameHUD {
   public listeningKeybind: KeybindAction | null = null;
   private lastLang: Language | null = null;
   private lastSettingsOpen = false;
-  private lastTravelOpen = false;
+  private lastMapMenuOpen = false;
   private lastStageKey = '';
   private lastToastText = '';
   private zoneHideTimer: number | null = null;
@@ -152,6 +155,14 @@ export class GameHUD {
       `,
     };
 
+    const mapIconSvg = `
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <circle cx="16" cy="16" r="10.2" fill="rgba(184,155,106,0.14)" stroke="#e8d2a2" stroke-width="1.45" />
+        <path d="M16 6.8 L18.5 13.5 L25.2 16 L18.5 18.5 L16 25.2 L13.5 18.5 L6.8 16 L13.5 13.5 Z" fill="rgba(240,217,170,0.28)" stroke="#f6e2b8" stroke-width="1.25" stroke-linejoin="round" />
+        <circle cx="16" cy="16" r="2.1" fill="#fff4d6" />
+      </svg>
+    `;
+
     this.root.innerHTML = `
       <svg width="0" height="0" style="position:absolute">
         <defs>
@@ -175,10 +186,10 @@ export class GameHUD {
       <!-- Minimal Corner DEV Badge (strictly hidden when Developer Mode is OFF) -->
       <button type="button" class="dev-badge" id="dev-badge" title="F1">DEV</button>
 
-      <!-- Subtle Toast Notification (Checkpoint Activation / Dev Mode Toggle) -->
+      <!-- Subtle Toast Notification (Region Discovered / Combat Lock / Dev Mode Toggle) -->
       <div class="hud-toast" id="hud-toast"></div>
 
-      <!-- Minimal Sleek Bottom-Center Skill Cooldown Row: S (30s), E (60s), Q (120s) -->
+      <!-- Minimal Sleek Bottom-Center Skill Bar: S (30s), E (60s), Q (120s) + X (World Map Travel) -->
       <section class="skill-cd-row" id="skill-cd-row" aria-label="Skills">
         ${CD_SLOT_ORDER.map(
           (sk) => `
@@ -192,6 +203,14 @@ export class GameHUD {
             </button>
           `
         ).join('')}
+        <span class="cd-divider" aria-hidden="true"></span>
+        <button type="button" class="cd-slot ready" id="cd-slot-mapTravel" data-skill="mapTravel">
+          <span class="cd-icon-box">
+            ${mapIconSvg}
+            <span class="cd-combat-lock" aria-hidden="true">✕</span>
+          </span>
+          <kbd class="cd-key" id="cd-key-mapTravel">X</kbd>
+        </button>
       </section>
 
       <!-- Subtle Auto-Fading Stage Arrival Title -->
@@ -201,16 +220,16 @@ export class GameHUD {
         <div class="zone-title-sub" id="zone-title-sub"></div>
       </div>
 
-      <!-- Minimal Floating Prompt Centered Dead-On Baked Doors, Ships, Stairwells & Lit Checkpoints -->
+      <!-- Minimal Floating [F] Prompt Centered Dead-On Baked Doors, Ships & Archways -->
       <div class="door-prompt" id="door-prompt">
         <span class="door-key" id="door-key">F</span>
         <span id="door-action"></span>
         <span class="door-sub" id="door-name"></span>
       </div>
 
-      <!-- Dark-Obsidian Single-Language Environmental Checkpoint Fast-Travel Overlay -->
+      <!-- Dark-Obsidian Single-Language [X] World Map Fast-Travel Overlay -->
       <div class="fast-travel-overlay" id="fast-travel-overlay">
-        <div class="fast-travel-panel" role="dialog" aria-modal="true" aria-label="Fast Travel">
+        <div class="fast-travel-panel" role="dialog" aria-modal="true" aria-label="World Map Travel">
           <div class="ft-header">
             <h2 class="ft-title" id="ft-title"></h2>
             <p class="ft-sub" id="ft-sub"></p>
@@ -293,6 +312,14 @@ export class GameHUD {
       });
     }
 
+    this.mapSkillBtn = this.root.querySelector('#cd-slot-mapTravel') as HTMLButtonElement;
+    this.mapSkillKeyEl = this.root.querySelector('#cd-key-mapTravel') as HTMLElement;
+    this.mapSkillBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.mapSkillBtn.blur();
+      this.cb.onToggleMapMenu();
+    });
+
     this.doorPromptEl = this.root.querySelector('#door-prompt')!;
     this.doorKeyEl = this.root.querySelector('#door-key')!;
     this.doorActionEl = this.root.querySelector('#door-action')!;
@@ -308,11 +335,11 @@ export class GameHUD {
     this.travelListEl = this.root.querySelector('#ft-list')!;
     this.travelCloseLabelEl = this.root.querySelector('#ft-close-label')!;
     this.root.querySelector('#ft-close-btn')!.addEventListener('click', () => {
-      this.cb.onCloseFastTravel();
+      this.cb.onToggleMapMenu(false);
     });
     this.travelOverlayEl.addEventListener('click', (e) => {
       if (e.target === this.travelOverlayEl) {
-        this.cb.onCloseFastTravel();
+        this.cb.onToggleMapMenu(false);
       }
     });
 
@@ -377,7 +404,7 @@ export class GameHUD {
       document.title = t.gameTitle;
       this.syncLanguageChrome();
       if (s.settingsOpen) this.renderSettingsPane();
-      if (s.fastTravelOpen) this.renderFastTravelPane();
+      if (s.mapMenuOpen) this.renderMapTravelPane();
     }
 
     // 1. Top-Left 3 Silver Pocket-Watch HP seals ONLY
@@ -398,7 +425,7 @@ export class GameHUD {
       this.toastEl.classList.toggle('visible', toastVal.length > 0);
     }
 
-    // 4. Minimal Bottom-Center 3-Slot Skill Cooldown Row (S 30s, E 60s, Q 120s — 0s in Dev Mode!)
+    // 4. Minimal Bottom-Center Skill Row (S 30s, E 60s, Q 120s + X World Map Travel)
     for (const sk of CD_SLOT_ORDER) {
       const refs = this.cdSlots.get(sk);
       const info = s.skills.find((item) => item.action === sk);
@@ -438,10 +465,18 @@ export class GameHUD {
       }
     }
 
-    // 5. Fade curtain & world prompt centered directly on baked landmark portal or lit checkpoint
+    const mapKeyCode = formatKeyCode(s.settings.keybinds.mapTravel);
+    if (this.mapSkillKeyEl.textContent !== mapKeyCode) {
+      this.mapSkillKeyEl.textContent = mapKeyCode;
+    }
+    this.mapSkillBtn.classList.toggle('combat-locked', s.inCombat);
+    this.mapSkillBtn.classList.toggle('ready', !s.inCombat);
+    this.mapSkillBtn.classList.toggle('is-active', s.mapMenuOpen);
+
+    // 5. Fade curtain & world prompt centered directly on baked doorway/ship/archway
     this.fadeCurtainEl.style.opacity = s.fadeOpacity.toFixed(3);
 
-    if (s.nearbyPrompt && s.fadeOpacity < 0.2 && !s.settingsOpen && !s.fastTravelOpen) {
+    if (s.nearbyPrompt && s.fadeOpacity < 0.2 && !s.settingsOpen && !s.mapMenuOpen) {
       this.doorKeyEl.textContent = formatKeyCode(s.settings.keybinds.interact);
       this.doorActionEl.textContent = s.nearbyPrompt.actionText;
       this.doorNameEl.textContent = s.nearbyPrompt.targetText;
@@ -468,12 +503,12 @@ export class GameHUD {
       }
     }
 
-    // 7. Fast-Travel Modal open/close sync
-    if (s.fastTravelOpen !== this.lastTravelOpen) {
-      this.lastTravelOpen = s.fastTravelOpen;
-      this.travelOverlayEl.classList.toggle('open', s.fastTravelOpen);
-      if (s.fastTravelOpen) {
-        this.renderFastTravelPane();
+    // 7. World Map Travel Modal (`X`) open/close sync
+    if (s.mapMenuOpen !== this.lastMapMenuOpen) {
+      this.lastMapMenuOpen = s.mapMenuOpen;
+      this.travelOverlayEl.classList.toggle('open', s.mapMenuOpen);
+      if (s.mapMenuOpen) {
+        this.renderMapTravelPane();
       }
     }
 
@@ -503,9 +538,10 @@ export class GameHUD {
       const refs = this.cdSlots.get(sk);
       if (refs) refs.root.title = t.skillTooltips[sk];
     }
+    this.mapSkillBtn.title = t.skillTooltips.mapTravel;
     this.returnLabelEl.textContent = t.returnToGame;
     this.restoreLabelEl.textContent = t.restoreDefaults;
-    this.travelCloseLabelEl.textContent = t.fastTravelClose;
+    this.travelCloseLabelEl.textContent = t.mapMenuClose;
   }
 
   private syncSidebarTabs(): void {
@@ -514,34 +550,43 @@ export class GameHUD {
     }
   }
 
-  private renderFastTravelPane(): void {
+  private renderMapTravelPane(): void {
     if (!this.lastSnap) return;
     const s = this.lastSnap;
     const t = TRANSLATIONS[s.settings.language];
-    this.travelTitleEl.textContent = `✦ ${t.fastTravelTitle} ✦`;
-    this.travelSubEl.textContent = s.devMode ? t.fastTravelDevNote : t.fastTravelSubtitle;
-    this.travelCloseLabelEl.textContent = t.fastTravelClose;
+    this.travelTitleEl.textContent = `✦ ${t.mapMenuTitle} ✦`;
+    this.travelSubEl.textContent = s.devMode ? t.mapMenuDevNote : t.mapMenuSubtitle;
+    this.travelCloseLabelEl.textContent = t.mapMenuClose;
 
-    const unlockedSet = new Set(s.unlockedCheckpointIds);
+    const discoveredSet = new Set<StageId>(s.discoveredStages);
     const groupsHtml = ACT_GROUP_ORDER.map((grp) => {
-      const checkpointsInGroup = ALL_CHECKPOINTS.filter((cp) => {
-        const st = STAGES[cp.stageId];
-        return st.actGroup === grp && (s.devMode || unlockedSet.has(cp.id));
-      });
-      if (checkpointsInGroup.length === 0) return '';
+      const stagesInGroup = STAGE_ORDER.map((id) => STAGES[id]).filter((st) => st.actGroup === grp);
+      if (stagesInGroup.length === 0) return '';
       return `
         <div class="ft-group">
           <div class="ft-group-title">${t.actGroups[grp]}</div>
           <div class="ft-group-grid">
-            ${checkpointsInGroup
-              .map((cp) => {
-                const isHere = cp.stageId === s.stageId;
-                const stageMeta = t.stages[cp.stageId as StageId];
+            ${stagesInGroup
+              .map((st) => {
+                const isHere = st.id === s.stageId;
+                const isUnlocked = s.devMode || discoveredSet.has(st.id);
+                const stageMeta = t.stages[st.id];
                 return `
-                  <button type="button" class="ft-dest-btn ${isHere ? 'current' : ''}" data-cp="${cp.id}">
-                    <span class="ft-dest-num">${String(cp.order).padStart(2, '0')}</span>
+                  <button
+                    type="button"
+                    class="ft-dest-btn ${isHere ? 'current' : ''} ${isUnlocked ? 'unlocked' : 'locked'}"
+                    data-stage="${st.id}"
+                    ${isUnlocked ? '' : 'disabled'}
+                  >
+                    <span class="ft-dest-num">${String(st.order).padStart(2, '0')}</span>
                     <span class="ft-dest-name">${stageMeta.title}</span>
-                    ${isHere ? `<span class="ft-here-tag">${t.fastTravelCurrent}</span>` : '<span class="ft-arrow">→</span>'}
+                    ${
+                      isHere
+                        ? `<span class="ft-here-tag">${t.mapMenuCurrent}</span>`
+                        : isUnlocked
+                          ? '<span class="ft-arrow">→</span>'
+                          : `<span class="ft-lock-tag">${t.mapMenuLocked}</span>`
+                    }
                   </button>
                 `;
               })
@@ -552,10 +597,10 @@ export class GameHUD {
     }).join('');
 
     this.travelListEl.innerHTML = groupsHtml;
-    this.travelListEl.querySelectorAll<HTMLButtonElement>('.ft-dest-btn').forEach((btn) => {
+    this.travelListEl.querySelectorAll<HTMLButtonElement>('.ft-dest-btn.unlocked').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const cpId = btn.dataset.cp;
-        if (cpId) this.cb.onFastTravelToCheckpoint(cpId);
+        const destId = btn.dataset.stage as StageId | undefined;
+        if (destId) this.cb.onFastTravelToStage(destId);
       });
     });
   }

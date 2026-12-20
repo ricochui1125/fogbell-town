@@ -1,4 +1,4 @@
-import { CheckpointFixtureKind, StageId } from '../types/game';
+import { StageId } from '../types/game';
 import { validateLoadedPanelImage } from './MapValidator';
 
 export interface ArtAssetEntry {
@@ -15,13 +15,6 @@ export interface SlashVfxBank {
   thrust: ArtAssetEntry;
 }
 
-export interface CheckpointFixturePair {
-  unlit: ArtAssetEntry;
-  lit: ArtAssetEntry;
-  /** Vertical offset in world meters from sprite bottom to lantern/flame bloom center */
-  glowOffsetY: number;
-}
-
 export interface StagePanelEntry {
   url: string;
   img: HTMLImageElement;
@@ -33,16 +26,13 @@ export interface ArtBank {
   /** Drifting autumn maple leaf texture for outdoor storm gusts */
   crimsonMapleLeaf: ArtAssetEntry;
 
-  /** Zone-matched hand-painted Environmental Checkpoints (ZERO British telephone booths!) */
-  checkpoints: Record<CheckpointFixtureKind, CheckpointFixturePair>;
-
   /** 4 High-DPI Painterly Silver-and-Mist Slash VFX Sprites (strictly forward-oriented) */
   slashVfx: SlashVfxBank;
 
   /** On-demand memory-safe streaming cache for unique lossless 16:9 PNG panels */
   getStagePanel: (stageId: StageId, panelUrl: string) => HTMLImageElement | null;
   preloadStageWindow: (stageId: StageId, panels: string[], centerIndex: number) => void;
-  /** Cleanly unloads decoded image memory for a departed map on [F] stage transition */
+  /** Cleanly unloads decoded image memory for a departed map on [F] / [X] stage transition */
   unloadStage: (stageId: StageId) => void;
 }
 
@@ -108,25 +98,6 @@ export function createArtBank(): ArtBank {
 
   return {
     crimsonMapleLeaf: loadAsset('props/crimson_maple_leaf.png', 0.45, 0.4),
-
-    // 3 Zone-Matched Hand-Painted Environmental Checkpoints (unlit dormant -> glowing warm amber when lit!)
-    checkpoints: {
-      lantern: {
-        unlit: loadAsset('checkpoints/lantern_unlit.png', 1.48, 3.93),
-        lit: loadAsset('checkpoints/lantern_lit.png', 1.48, 3.93),
-        glowOffsetY: 3.18,
-      },
-      candelabra: {
-        unlit: loadAsset('checkpoints/candelabra_unlit.png', 1.62, 2.86),
-        lit: loadAsset('checkpoints/candelabra_lit.png', 1.62, 2.98),
-        glowOffsetY: 2.38,
-      },
-      sconce: {
-        unlit: loadAsset('checkpoints/sconce_unlit.png', 1.22, 1.98),
-        lit: loadAsset('checkpoints/sconce_lit.png', 1.22, 1.98),
-        glowOffsetY: 1.22,
-      },
-    },
 
     // 4 High-DPI Painterly Silver-and-Mist Slash VFX Sprites (strictly forward-oriented!)
     slashVfx: {

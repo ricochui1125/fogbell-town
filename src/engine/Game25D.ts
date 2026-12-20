@@ -10,11 +10,9 @@ import {
   WorldPromptSnapshot,
 } from '../types/game';
 import {
-  ALL_CHECKPOINTS,
+  STAGE_ORDER,
   STAGES,
-  findNearbyCheckpoint,
   findNearbyStagePortal,
-  getCheckpointById,
   getStage,
 } from '../world/WorldStages';
 import { validateWorldMaps } from '../world/MapValidator';
@@ -52,7 +50,7 @@ interface PendingTransition {
   targetX: number;
 }
 
-const CHECKPOINT_STORAGE_KEY = 'fogbell_town_checkpoints_v2';
+const DISCOVERED_STAGES_STORAGE_KEY = 'fogbell_town_discovered_stages_v1';
 const VIEWPORT_WORLD_HEIGHT = 14.4; // Matches exact 16:9 panels (25.6m × 14.4m -> 0.00% aspect distortion!)
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -70,9 +68,12 @@ function lerp(a: number, b: number, t: number): number {
  * - Renders every unique lossless 16:9 PNG panel strictly at its real natural aspect ratio:
  *     `scale = viewportHeight / img.naturalHeight; drawWidth = img.naturalWidth * scale;`
  *   placed strictly edge-to-edge (`nextX = prevX + prevDrawWidth`, `+1px` hairline seam fill only — ZERO stretching!).
+ * - Zero prop/door/checkpoint sprite overlays: ALL world architecture & doors live strictly inside the background PNGs,
+ *   while `[F]` transitions are invisible triggers centered on the real baked doorways/ships/archways.
  * - Strict hard-blocked `[minWalkableX, maxWalkableX]` collision walls at both ends of every map (NO walking off edges).
- * - Explicit `[F]`-only stage transitions with full input lock during fade-to-black AND clean unloading of the
- *   previous map's decoded images (`art.unloadStage`) for fluent 60 FPS performance.
+ * - Character `[X]` World Map Travel skill: opens the 14-stage map menu anywhere outside combat; regions remain locked
+ *   until first visited (or unlocked in Developer Mode `F1` / `~`).
+ * - Clean unloading of the previous map's decoded images (`art.unloadStage`) on transition for fluent 60 FPS performance.
  */
 export class Game25D {
   private readonly canvas: HTMLCanvasElement;
@@ -103,14 +104,12 @@ export class Game25D {
   private rafId = 0;
 
   private settingsOpen = false;
-  private fastTravelOpen = false;
+  private mapMenuOpen = false;
   private devMode = false;
   private lastDevToggleMs = 0;
 
-  // Environmental Checkpoint progression state (persisted in localStorage)
-  private readonly unlockedCheckpoints = new Set<string>();
-  private activeCheckpointId = 'cp_map1';
-  private checkpointFlashTimer = 0;
+  // Discovered stages for the [X] World Map Travel skill (persisted in localStorage; Map 1 always unlocked)
+  private readonly discoveredStages = new Set<StageId>(['map1_entry_plaza']);
   private toastText: string | null = null;
   private toastTimer = 0;
 
@@ -146,7 +145,7 @@ export class Game25D {
     this.audio = new AudioEngine();
     this.audio.applySoundSettings(this.settingsStore.data.sound);
 
-    this.loadCheckpointProgress();
+    this.loadDiscoveredStages();
 
     this.glennRig = new GlennRig();
     this.controller = new GlennController(this.vfx, this.audio);
@@ -156,11 +155,11 @@ export class Game25D {
       onToggleSettings: (forceOpen) => {
         this.toggleSettings(forceOpen);
       },
-      onCloseFastTravel: () => {
-        this.fastTravelOpen = false;
+      onToggleMapMenu: (forceOpen) => {
+        this.toggleMapMenu(forceOpen);
       },
-      onFastTravelToCheckpoint: (cpId: string) => {
-        this.beginFastTravelToCheckpoint(cpId);
+      onFastTravelToStage: (stageId: StageId) => {
+        this.beginFastTravelToStage(stageId);
       },
       onToggleDevMode: () => {
         this.toggleDevMode();
@@ -211,7 +210,7 @@ export class Game25D {
   }
 
   private isPaused(): boolean {
-    return this.settingsOpen || this.fastTravelOpen;
+    return this.settingsOpen || this.mapMenuOpen;
   }
 
   /** Strict input lock during fade transitions so holding F or A/D can never double-trigger or bounce back */
@@ -219,37 +218,42 @@ export class Game25D {
     return this.transitionPhase !== 'idle' || this.transitionCooldown > 0;
   }
 
-  private loadCheckpointProgress(): void {
+  private loadDiscoveredStages(): void {
+    this.discoveredStages.add('map1_entry_plaza');
     try {
-      const raw = window.localStorage.getItem(CHECKPOINT_STORAGE_KEY);
+      const raw = window.localStorage.getItem(DISCOVERED_STAGES_STORAGE_KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as { unlocked?: string[]; active?: string };
-      if (Array.isArray(parsed.unlocked)) {
-        for (const id of parsed.unlocked) {
-          if (typeof id === 'string' && getCheckpointById(id)) {
-            this.unlockedCheckpoints.add(id);
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          if (typeof id === 'string' && STAGE_ORDER.includes(id as StageId)) {
+            this.discoveredStages.add(id as StageId);
           }
         }
-      }
-      if (typeof parsed.active === 'string' && getCheckpointById(parsed.active)) {
-        this.activeCheckpointId = parsed.active;
       }
     } catch {
       // Ignore storage failures
     }
   }
 
-  private saveCheckpointProgress(): void {
+  private saveDiscoveredStages(): void {
     try {
       window.localStorage.setItem(
-        CHECKPOINT_STORAGE_KEY,
-        JSON.stringify({
-          unlocked: Array.from(this.unlockedCheckpoints),
-          active: this.activeCheckpointId,
-        })
+        DISCOVERED_STAGES_STORAGE_KEY,
+        JSON.stringify(Array.from(this.discoveredStages))
       );
     } catch {
       // Ignore storage failures
+    }
+  }
+
+  private markStageDiscovered(stageId: StageId, announce = true): void {
+    if (this.discoveredStages.has(stageId)) return;
+    this.discoveredStages.add(stageId);
+    this.saveDiscoveredStages();
+    if (announce) {
+      const t = TRANSLATIONS[this.settingsStore.data.language];
+      this.showToast(`${t.toastStageDiscovered} · ${t.stages[stageId].title}`, 2.6);
     }
   }
 
@@ -272,28 +276,52 @@ export class Game25D {
     const next = typeof forceOpen === 'boolean' ? forceOpen : !this.settingsOpen;
     this.settingsOpen = next;
     if (next) {
-      this.fastTravelOpen = false;
+      this.mapMenuOpen = false;
       this.controller.clearInputs();
     }
   }
 
-  private beginFastTravelToCheckpoint(cpId: string): void {
-    const cp = getCheckpointById(cpId);
-    if (!cp || this.transitionPhase !== 'idle') return;
-    this.fastTravelOpen = false;
-    if (cp.stageId === this.controller.stageId) {
-      this.controller.x = cp.x;
-      this.controller.restoreFullSeals();
+  /**
+   * Character [X] World Map Travel Skill:
+   * - Cannot be opened during fighting (`controller.isInCombat`).
+   * - Allows teleporting to any previously visited stage (or all 14 in Dev Mode).
+   */
+  private toggleMapMenu(forceOpen?: boolean): void {
+    const next = typeof forceOpen === 'boolean' ? forceOpen : !this.mapMenuOpen;
+    if (next) {
+      if (this.settingsOpen || this.isInputLocked()) return;
+      if (this.controller.isInCombat) {
+        const t = TRANSLATIONS[this.settingsStore.data.language];
+        this.showToast(t.toastCombatMapLocked, 2.0);
+        return;
+      }
+      this.mapMenuOpen = true;
+      this.controller.clearInputs();
+    } else {
+      this.mapMenuOpen = false;
+    }
+  }
+
+  private beginFastTravelToStage(destStageId: StageId): void {
+    if (this.transitionPhase !== 'idle' || this.controller.isInCombat) return;
+    if (!this.devMode && !this.discoveredStages.has(destStageId)) return;
+
+    this.mapMenuOpen = false;
+    const destStage = getStage(destStageId);
+    if (destStageId === this.controller.stageId) {
+      this.controller.x = destStage.spawnX;
       return;
     }
-    this.activeCheckpointId = cp.id;
-    this.saveCheckpointProgress();
-    const destStage = getStage(cp.stageId);
-    this.art.preloadStageWindow(destStage.id, destStage.panels, Math.floor(cp.x / destStage.panelWorldW));
-    this.pendingTransition = { toStage: cp.stageId, targetX: cp.x };
+
+    this.art.preloadStageWindow(
+      destStage.id,
+      destStage.panels,
+      Math.floor(destStage.spawnX / destStage.panelWorldW)
+    );
+    this.pendingTransition = { toStage: destStageId, targetX: destStage.spawnX };
     this.transitionPhase = 'out';
     this.controller.clearInputs();
-    this.audio.playCheckpointIgnite();
+    this.audio.playDoorTransition(false);
   }
 
   private handleResize = (): void => {
@@ -338,8 +366,8 @@ export class Game25D {
 
       if (e.code === 'Escape' && !e.repeat) {
         e.preventDefault();
-        if (this.fastTravelOpen) {
-          this.fastTravelOpen = false;
+        if (this.mapMenuOpen) {
+          this.mapMenuOpen = false;
         } else {
           this.toggleSettings();
         }
@@ -360,7 +388,14 @@ export class Game25D {
         return;
       }
 
-      if (this.fastTravelOpen) return;
+      // Character [X] World Map Travel skill toggle (cannot be used during combat!)
+      if (e.code === this.settingsStore.data.keybinds.mapTravel && !e.repeat) {
+        e.preventDefault();
+        this.toggleMapMenu();
+        return;
+      }
+
+      if (this.mapMenuOpen) return;
 
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
@@ -407,45 +442,11 @@ export class Game25D {
   }
 
   /**
-   * Auto-Activate Environmental Checkpoint on Pass-Through (ZERO `[F]` press required to unlock!).
-   */
-  private checkAutoActivateCheckpoint(stage: StageDef): void {
-    const cp = stage.checkpoint;
-    if (this.unlockedCheckpoints.has(cp.id)) return;
-    if (Math.abs(this.controller.x - cp.x) <= 2.2) {
-      this.unlockedCheckpoints.add(cp.id);
-      this.activeCheckpointId = cp.id;
-      this.saveCheckpointProgress();
-      this.controller.restoreFullSeals();
-      this.checkpointFlashTimer = 1.25;
-      this.audio.playCheckpointIgnite();
-      this.vfx.spawnRipple(cp.x, 1.9, 0.85, 0.32);
-      const t = TRANSLATIONS[this.settingsStore.data.language];
-      this.showToast(t.toastCheckpointLit, 2.8);
-    }
-  }
-
-  /**
-   * Explicit `[F]` Interaction ONLY:
-   * - Already-lit environmental checkpoint -> Single-Language Fast-Travel Menu
-   * - Baked-in exit door / gate / stairwell / moored ship -> Fade-to-black stage transition
+   * Explicit `[F]` Interaction ONLY — strictly invisible triggers aligned with doors/ships/archways painted in the PNGs!
    */
   private tryInteractNearby(): void {
     if (this.isInputLocked()) return;
-    const stageId = this.controller.stageId;
-    const gx = this.controller.x;
-
-    const cp = findNearbyCheckpoint(stageId, gx);
-    if (cp && (this.devMode || this.unlockedCheckpoints.has(cp.id))) {
-      this.activeCheckpointId = cp.id;
-      this.controller.restoreFullSeals();
-      this.saveCheckpointProgress();
-      this.fastTravelOpen = true;
-      this.controller.clearInputs();
-      return;
-    }
-
-    const portal = findNearbyStagePortal(stageId, gx);
+    const portal = findNearbyStagePortal(this.controller.stageId, this.controller.x);
     if (!portal) return;
 
     const destStage = getStage(portal.toStage);
@@ -485,18 +486,20 @@ export class Game25D {
       this.toastTimer = Math.max(0, this.toastTimer - realDt);
       if (this.toastTimer <= 0) this.toastText = null;
     }
-    if (this.checkpointFlashTimer > 0) {
-      this.checkpointFlashTimer = Math.max(0, this.checkpointFlashTimer - realDt);
-    }
     if (this.transitionCooldown > 0) {
       this.transitionCooldown = Math.max(0, this.transitionCooldown - realDt);
+    }
+
+    // Safety: immediately close map menu if combat ever starts while open
+    if (this.mapMenuOpen && this.controller.isInCombat) {
+      this.mapMenuOpen = false;
     }
 
     const simDt = this.isPaused() ? 0 : realDt;
     this.realElapsed += simDt;
 
     if (simDt > 0) {
-      // 1. Fade-to-black explicit [F] stage transition + previous map memory unload!
+      // 1. Fade-to-black explicit [F] / [X] stage transition + previous map memory unload!
       if (this.transitionPhase === 'out') {
         this.fadeOpacity = Math.min(1, this.fadeOpacity + simDt * 2.4);
         if (this.fadeOpacity >= 1 && this.pendingTransition) {
@@ -510,6 +513,7 @@ export class Game25D {
           }
 
           this.controller.moveToStage(dest.toStage, dest.targetX);
+          this.markStageDiscovered(dest.toStage, true);
           this.snapCameraImmediate();
           const newStage = this.controller.currentStage;
           this.art.preloadStageWindow(
@@ -538,12 +542,7 @@ export class Game25D {
       const worldDt = this.controller.timeStop.active ? 0 : simDt;
       this.worldElapsed += worldDt;
 
-      // 3. Auto-activate environmental checkpoint upon walking past it
-      if (this.transitionPhase === 'idle') {
-        this.checkAutoActivateCheckpoint(stage);
-      }
-
-      // 4. Smooth camera clamped strictly inside the exact stitched map width [0 .. totalStageW]
+      // 3. Smooth camera clamped strictly inside the exact stitched map width [0 .. totalStageW]
       const halfViewM = (this.W * 0.5) / this.ppu;
       const totalStageW = stage.panels.length * stage.panelWorldW;
       const leadX = clamp(this.controller.vx * 0.14, -1.3, 1.3);
@@ -560,13 +559,13 @@ export class Game25D {
       // Stream neighboring panels ahead of the camera
       this.art.preloadStageWindow(stage.id, stage.panels, Math.floor(this.camX / stage.panelWorldW));
 
-      // 5. Smooth stage mist & glaze tint
+      // 4. Smooth stage mist & glaze tint
       const tgt = TINTS[stage.lighting];
       const pr = Math.min(1, simDt * 1.8);
       for (let i = 0; i < 3; i++) this.curMist[i] = lerp(this.curMist[i], tgt.mistColor[i], pr);
       for (let i = 0; i < 4; i++) this.curGlaze[i] = lerp(this.curGlaze[i], tgt.atmosphereGlaze[i], pr);
 
-      // 6. World-anchored rain, umbrella canopy deflection & painted slash VFX
+      // 5. World-anchored rain, umbrella canopy deflection & painted slash VFX
       this.vfx.update(
         simDt,
         worldDt,
@@ -577,7 +576,7 @@ export class Game25D {
         this.glennRig.getRainShield()
       );
 
-      // 7. Echoing subterranean water-drip AUDIO in Basement (B1–B3) & Reservoir (B4) — ZERO coded waterfalls!
+      // 6. Echoing subterranean water-drip AUDIO in Basement (B1–B3) & Reservoir (B4) — ZERO coded waterfalls!
       if ((stage.music === 'sewer_drips' || stage.music === 'abyssal_cavern') && worldDt > 0) {
         this.undergroundDripTimer -= worldDt;
         if (this.undergroundDripTimer <= 0) {
@@ -592,7 +591,7 @@ export class Game25D {
         }
       }
 
-      // 8. Faint distant bronze fogbell pulse inside Rusted Bell Tower (Map 8)
+      // 7. Faint distant bronze fogbell pulse inside Rusted Bell Tower (Map 8)
       if (stage.id === 'map8_bell_tower' && worldDt > 0) {
         this.fogbellTimer -= worldDt;
         if (this.fogbellTimer <= 0) {
@@ -601,7 +600,7 @@ export class Game25D {
         }
       }
 
-      // 9. Zone-Specific Background Music & Environmental Audio Crossfade
+      // 8. Zone-Specific Background Music & Environmental Audio Crossfade
       this.audio.updateAmbience(
         stage.weather,
         stage.acoustic,
@@ -611,39 +610,26 @@ export class Game25D {
       );
     }
 
-    // 10. Build nearby [F] prompt centered dead-on lit Environmental Checkpoint or baked Exit Portal
+    // 9. Build nearby [F] prompt centered dead-on baked Exit Portal inside the background artwork
     const t = TRANSLATIONS[this.settingsStore.data.language];
     let nearbyPrompt: WorldPromptSnapshot | null = null;
     if (!this.isInputLocked() && !this.isPaused()) {
-      const cp = findNearbyCheckpoint(this.controller.stageId, this.controller.x);
-      if (cp && (this.devMode || this.unlockedCheckpoints.has(cp.id))) {
-        const promptWorldY = cp.fixture === 'sconce' ? cp.mountY + 2.35 : cp.fixture === 'candelabra' ? 3.55 : 4.35;
-        const [bx, by] = this.toScreen(cp.x, promptWorldY);
+      const portal = findNearbyStagePortal(this.controller.stageId, this.controller.x);
+      if (portal) {
+        const [px, py] = this.toScreen(portal.x, portal.promptY ?? 4.6);
         nearbyPrompt = {
-          kind: 'checkpoint_travel',
-          actionText: t.checkpointTravelAction,
-          targetText: t.checkpointNames[cp.fixture],
-          screenX: clamp(bx, 110, this.W - 110),
-          screenY: clamp(by, 80, this.H - 70),
+          kind: 'portal',
+          actionText: t.doorActions[portal.actionKind],
+          targetText: t.stages[portal.targetStageKey].title,
+          screenX: clamp(px, 110, this.W - 110),
+          screenY: clamp(py, 80, this.H - 70),
         };
-      } else {
-        const portal = findNearbyStagePortal(this.controller.stageId, this.controller.x);
-        if (portal) {
-          const [px, py] = this.toScreen(portal.x, portal.promptY ?? 4.6);
-          nearbyPrompt = {
-            kind: 'portal',
-            actionText: t.doorActions[portal.actionKind],
-            targetText: t.stages[portal.targetStageKey].title,
-            screenX: clamp(px, 110, this.W - 110),
-            screenY: clamp(py, 80, this.H - 70),
-          };
-        }
       }
     }
 
-    const unlockedList = this.devMode
-      ? ALL_CHECKPOINTS.map((cp) => cp.id)
-      : Array.from(this.unlockedCheckpoints);
+    const discoveredList = this.devMode
+      ? [...STAGE_ORDER]
+      : Array.from(this.discoveredStages);
 
     const snap: HudSnapshot = {
       hpSeals: this.controller.hpSeals,
@@ -655,9 +641,9 @@ export class Game25D {
       settings: this.settingsStore.data,
       settingsOpen: this.settingsOpen,
       devMode: this.devMode,
-      fastTravelOpen: this.fastTravelOpen,
-      unlockedCheckpointIds: unlockedList,
-      activeCheckpointId: this.activeCheckpointId,
+      mapMenuOpen: this.mapMenuOpen,
+      inCombat: this.controller.isInCombat,
+      discoveredStages: discoveredList,
       toastText: this.toastText,
     };
     this.hud.update(snap);
@@ -808,9 +794,6 @@ export class Game25D {
       this.drawLanternHalo(ctx, lx, ly, light.radius * ppu * 0.24, light.tone, light.x * 3.7, 0.5);
     }
 
-    // Zone-Matched Auto-Activating Environmental Checkpoint (`lantern` / `candelabra` / `sconce`)
-    this.renderEnvironmentalCheckpoint(ctx, stage, gY);
-
     // Wet ground ripples & outdoor / shattered-roof mid-layer rain + drifting crimson maple leaves
     this.vfx.drawRipples(ctx, this.toScreen, ppu);
     if (stage.acoustic === 'outdoor') {
@@ -837,59 +820,6 @@ export class Game25D {
     }
   }
 
-  private renderEnvironmentalCheckpoint(ctx: CanvasRenderingContext2D, stage: StageDef, gY: number): void {
-    const cp = stage.checkpoint;
-    const [sx, mountSy] = this.toScreen(cp.x, cp.mountY);
-    if (sx < -220 || sx > this.W + 220) return;
-
-    const isLit = this.devMode || this.unlockedCheckpoints.has(cp.id);
-    const pair = this.art.checkpoints[cp.fixture];
-    const sprite = isLit ? pair.lit : pair.unlit;
-    if (!sprite.loaded) return;
-
-    const drawW = sprite.worldW * this.ppu;
-    const drawH = sprite.worldH * this.ppu;
-
-    if (cp.mountY <= 0.05) {
-      ctx.save();
-      const sh = ctx.createRadialGradient(sx, gY + 2, 2, sx, gY + 2, drawW * 0.52);
-      sh.addColorStop(0, 'rgba(4, 7, 12, 0.56)');
-      sh.addColorStop(1, 'rgba(4, 7, 12, 0)');
-      ctx.fillStyle = sh;
-      ctx.beginPath();
-      ctx.ellipse(sx, gY + 2, drawW * 0.52, 0.14 * this.ppu, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    ctx.drawImage(sprite.img, sx - drawW * 0.5, mountSy - drawH + 2, drawW, drawH);
-
-    if (isLit) {
-      const pulseBoost =
-        this.checkpointFlashTimer > 0
-          ? 1 + Math.sin(clamp(this.checkpointFlashTimer / 1.25, 0, 1) * Math.PI) * 0.78
-          : 1.0;
-      const glowY = mountSy - pair.glowOffsetY * this.ppu;
-      this.drawLanternHalo(ctx, sx, glowY, this.ppu * 2.45 * pulseBoost, 'amber', cp.order * 17, 0.88);
-
-      const roadH = Math.max(76, this.H - gY + 24);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, gY + 1, this.W, roadH);
-      ctx.clip();
-      ctx.globalCompositeOperation = 'lighter';
-      const rg = ctx.createRadialGradient(sx, gY + roadH * 0.34, 4, sx, gY + roadH * 0.38, this.ppu * 2.0 * pulseBoost);
-      rg.addColorStop(0, 'rgba(255, 198, 98, 0.24)');
-      rg.addColorStop(0.55, 'rgba(230, 140, 48, 0.09)');
-      rg.addColorStop(1, 'rgba(200, 110, 32, 0)');
-      ctx.fillStyle = rg;
-      ctx.beginPath();
-      ctx.ellipse(sx, gY + roadH * 0.36, this.ppu * 1.55 * pulseBoost, roadH * 0.42, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
   private drawPanelWindowRain(
     ctx: CanvasRenderingContext2D,
     stage: StageDef,
@@ -912,10 +842,13 @@ export class Game25D {
     };
 
     if (style === 'cathedral_amber') {
-      const windowNxs = panelIdx === 0 ? [0.495, 0.752] : [0.12, 0.31, 0.69, 0.88];
-      for (const nx of windowNxs) {
-        if (isNearPortal(nx)) continue;
-        this.drawClippedOutsideWindowRain(ctx, sx0 + pw * nx, topY + ph * 0.655, pw * 0.095, ph * 0.4, true);
+      // Exact world-X centers of the 12 intact amber stained-glass windows across the 5-panel Cathedral Nave
+      const naveWindowWorldXs = [12.55, 19.14, 27.26, 41.2, 49.31, 55.9, 71.37, 77.96, 86.08, 100.02, 108.13, 114.72];
+      const panelEndX = panelStartX + stage.panelWorldW;
+      for (const wx of naveWindowWorldXs) {
+        if (wx < panelStartX - 1.5 || wx > panelEndX + 1.5) continue;
+        const [wsx] = this.toScreen(wx, 0);
+        this.drawClippedOutsideWindowRain(ctx, wsx, topY + ph * 0.655, pw * 0.132, ph * 0.41, true);
       }
     } else if (style === 'tenement_mullion') {
       for (const nx of [0.31, 0.42, 0.53]) {
@@ -991,10 +924,6 @@ export class Game25D {
     const amber: [number, number, number] = [255, 204, 114];
     const emerald: [number, number, number] = [108, 244, 204];
     const crimson: [number, number, number] = [255, 130, 140];
-
-    if (this.devMode || this.unlockedCheckpoints.has(stage.checkpoint.id)) {
-      addLight(stage.checkpoint.x, 9.0, 0.95, amber);
-    }
 
     for (const light of stage.ambientLights) {
       const col = light.tone === 'emerald' ? emerald : light.tone === 'crimson' ? crimson : amber;

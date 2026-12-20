@@ -137,6 +137,10 @@ export class GlennController {
   public aqueousRemaining = 0;
   private phantomDropTimer = 0;
 
+  // Combat lock state for X World Map Travel skill (ready for enemies/bosses + active combat animations)
+  private combatEncounterActive = false;
+  private recentCombatTimer = 0;
+
   // Cloth physics & camera feedback
   private tailAngle = 0;
   private tailVel = 0;
@@ -161,6 +165,29 @@ export class GlennController {
 
   public setKeybinds(kb: KeybindMap): void {
     this.keybinds = { ...kb };
+  }
+
+  public setCombatEncounterActive(active: boolean): void {
+    this.combatEncounterActive = active;
+  }
+
+  /**
+   * True whenever Glenn is actively fighting (engaged with enemies/bosses, mid-attack/skill, or in brief combat recovery).
+   * Used to lock the `X` World Map Travel skill during fighting.
+   */
+  public get isInCombat(): boolean {
+    return (
+      this.combatEncounterActive ||
+      this.recentCombatTimer > 0 ||
+      this.timeStop.active ||
+      this.actionState === 'attack1' ||
+      this.actionState === 'attack2' ||
+      this.actionState === 'attack3' ||
+      this.actionState === 'heavy_thrust' ||
+      this.actionState === 'skiff' ||
+      this.actionState === 'timestop_cast' ||
+      this.actionState === 'hurt'
+    );
   }
 
   public setDevMode(enabled: boolean): void {
@@ -295,6 +322,7 @@ export class GlennController {
     }
     if (this.guardState === 'active') {
       this.guardRecoilTimer = this.guardRecoilDuration;
+      this.recentCombatTimer = Math.max(this.recentCombatTimer, 2.0);
       this.triggerHitStop(0.045);
       this.vx -= this.facing * 2.8;
       this.cameraShake = Math.max(this.cameraShake, 0.16);
@@ -308,6 +336,7 @@ export class GlennController {
     }
 
     this.hpSeals = Math.max(0, this.hpSeals - 1);
+    this.recentCombatTimer = Math.max(this.recentCombatTimer, 2.5);
     this.actionState = 'hurt';
     this.actionTimer = 0;
     this.actionDuration = 0.38;
@@ -339,6 +368,8 @@ export class GlennController {
     this.actionTimer = 0;
     this.skiffLean = 0;
     this.landingTimer = 0;
+    this.combatEncounterActive = false;
+    this.recentCombatTimer = 0;
     // Face cleanly inward into the newly entered stage
     const mid = (stage.minWalkableX + stage.maxWalkableX) * 0.5;
     this.facing = this.x <= mid ? 1 : -1;
@@ -490,6 +521,7 @@ export class GlennController {
 
     this.comboStep = this.comboResetTimer > 0 ? (this.comboStep % 3) + 1 : 1;
     this.comboResetTimer = 1.05;
+    this.recentCombatTimer = Math.max(this.recentCombatTimer, 1.8);
     this.queuedAttack = false;
     this.guardState = 'closed';
     this.umbrellaOpenAmount = 0; // Strictly CLOSED during all 3 normal light attacks!
@@ -517,6 +549,7 @@ export class GlennController {
     ) {
       return;
     }
+    this.recentCombatTimer = Math.max(this.recentCombatTimer, 2.0);
     this.guardState = 'closed';
     this.umbrellaOpenAmount = 0;
     this.isGliding = false;
@@ -547,6 +580,7 @@ export class GlennController {
     else if (this.isRightHeld()) this.setFacing(1);
 
     this.skiffCooldown = this.devMode ? 0 : this.skiffMaxCooldown;
+    this.recentCombatTimer = Math.max(this.recentCombatTimer, 2.0);
     this.guardState = 'closed';
     this.isGliding = false;
     this.actionState = 'skiff';
@@ -571,6 +605,7 @@ export class GlennController {
     }
 
     this.timeStopCooldown = this.devMode ? 0 : this.timeStopMaxCooldown;
+    this.recentCombatTimer = Math.max(this.recentCombatTimer, 2.0);
     this.guardState = 'closed';
     this.isGliding = false;
     this.actionState = 'timestop_cast';
@@ -611,6 +646,7 @@ export class GlennController {
       if (this.phantomCooldown > 0) this.phantomCooldown = Math.max(0, this.phantomCooldown - dt);
     }
 
+    if (this.recentCombatTimer > 0) this.recentCombatTimer = Math.max(0, this.recentCombatTimer - dt);
     if (this.comboResetTimer > 0) this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     if (this.landingTimer > 0) this.landingTimer = Math.max(0, this.landingTimer - dt);

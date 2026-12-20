@@ -17,6 +17,7 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   skiff: 'KeyS',
   timeStop: 'KeyE',
   phantom: 'KeyQ',
+  mapTravel: 'KeyX',
   interact: 'KeyF',
 };
 

@@ -1,5 +1,4 @@
 import {
-  CheckpointFixtureKind,
   DoorwayActionKind,
   KeybindAction,
   Language,
@@ -22,6 +21,7 @@ export interface TranslationPack {
     skiff: string;
     timeStop: string;
     phantom: string;
+    mapTravel: string;
   };
   soundMaster: string;
   soundSfx: string;
@@ -51,14 +51,14 @@ export interface TranslationPack {
     escLabel: string;
   };
   doorActions: Record<DoorwayActionKind, string>;
-  checkpointTravelAction: string;
-  checkpointNames: Record<CheckpointFixtureKind, string>;
-  fastTravelTitle: string;
-  fastTravelSubtitle: string;
-  fastTravelCurrent: string;
-  fastTravelDevNote: string;
-  fastTravelClose: string;
-  toastCheckpointLit: string;
+  mapMenuTitle: string;
+  mapMenuSubtitle: string;
+  mapMenuCurrent: string;
+  mapMenuLocked: string;
+  mapMenuDevNote: string;
+  mapMenuClose: string;
+  toastStageDiscovered: string;
+  toastCombatMapLocked: string;
   toastDevOn: string;
   toastDevOff: string;
   actGroups: Record<StageActGroup, string>;
@@ -67,7 +67,7 @@ export interface TranslationPack {
 
 /**
  * STRICTLY SINGLE-LANGUAGE TRANSLATIONS (`zh` 简体中文 | `zh-TW` 繁體中文 | `en` English):
- * Displays strictly ONE language at a time across HUD, prompts, Fast Travel, and Settings.
+ * Displays strictly ONE language at a time across HUD, prompts, World Map Travel, and Settings.
  */
 export const TRANSLATIONS: Record<Language, TranslationPack> = {
   zh: {
@@ -84,6 +84,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: '乘伞突进 · 30秒冷却',
       timeStop: '敲伞时停 · 60秒冷却',
       phantom: '化水虚影 · 120秒冷却',
+      mapTravel: '世界地图传送 · 非战斗可用',
     },
     soundMaster: '主音量',
     soundSfx: '音效音量',
@@ -111,6 +112,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: '乘伞突进（30秒）',
       timeStop: '敲伞时停（60秒）',
       phantom: '化水虚影（120秒）',
+      mapTravel: '世界地图传送',
       interact: '交互 / 切换区域',
     },
     fixedBindings: {
@@ -129,19 +131,15 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       travel: '前往',
       sail: '登船前往',
     },
-    checkpointTravelAction: '快速传送',
-    checkpointNames: {
-      lantern: '古旧铁艺街灯',
-      candelabra: '圣殿黄铜烛台',
-      sconce: '地窖壁挂油灯',
-    },
-    fastTravelTitle: '庇护灯火 · 快速传送',
-    fastTravelSubtitle: '选择已点亮的区域灯火即可立刻前往',
-    fastTravelCurrent: '当前位置',
-    fastTravelDevNote: '开发者模式已启用 · 全部 14 处区域灯火已点亮',
-    fastTravelClose: '关闭',
-    toastCheckpointLit: '庇护灯火已点燃 · 重生点已记录 · 生命已恢复',
-    toastDevOn: '开发者模式已开启（全灯火点亮 · 无冷却 · 无限生命）',
+    mapMenuTitle: '雾钟镇 · 世界地图传送',
+    mapMenuSubtitle: '首次抵达区域后解锁传送 · 战斗中无法使用',
+    mapMenuCurrent: '当前位置',
+    mapMenuLocked: '未探索',
+    mapMenuDevNote: '开发者模式已启用 · 全部 14 处区域已解锁',
+    mapMenuClose: '关闭',
+    toastStageDiscovered: '已记录新区域至世界地图',
+    toastCombatMapLocked: '战斗中无法使用地图传送',
+    toastDevOn: '开发者模式已开启（全地图解锁 · 无冷却 · 无限生命）',
     toastDevOff: '开发者模式已关闭',
     actGroups: {
       act1: '第一幕 · 雾钟镇外城',
@@ -180,6 +178,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: '乘傘突進 · 30秒冷卻',
       timeStop: '敲傘時停 · 60秒冷卻',
       phantom: '化水虛影 · 120秒冷卻',
+      mapTravel: '世界地圖傳送 · 非戰鬥可用',
     },
     soundMaster: '主音量',
     soundSfx: '音效音量',
@@ -207,6 +206,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: '乘傘突進（30秒）',
       timeStop: '敲傘時停（60秒）',
       phantom: '化水虛影（120秒）',
+      mapTravel: '世界地圖傳送',
       interact: '互動 / 切換區域',
     },
     fixedBindings: {
@@ -225,19 +225,15 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       travel: '前往',
       sail: '登船前往',
     },
-    checkpointTravelAction: '快速傳送',
-    checkpointNames: {
-      lantern: '古舊鐵藝街燈',
-      candelabra: '聖殿黃銅燭臺',
-      sconce: '地窖壁掛油燈',
-    },
-    fastTravelTitle: '庇護燈火 · 快速傳送',
-    fastTravelSubtitle: '選擇已點亮的區域燈火即可立刻前往',
-    fastTravelCurrent: '目前位置',
-    fastTravelDevNote: '開發者模式已啟用 · 全部 14 處區域燈火已點亮',
-    fastTravelClose: '關閉',
-    toastCheckpointLit: '庇護燈火已點燃 · 重生點已記錄 · 生命已恢復',
-    toastDevOn: '開發者模式已開啟（全燈火點亮 · 無冷卻 · 無限生命）',
+    mapMenuTitle: '霧鐘鎮 · 世界地圖傳送',
+    mapMenuSubtitle: '首次抵達區域後解鎖傳送 · 戰鬥中無法使用',
+    mapMenuCurrent: '目前位置',
+    mapMenuLocked: '未探索',
+    mapMenuDevNote: '開發者模式已啟用 · 全部 14 處區域已解鎖',
+    mapMenuClose: '關閉',
+    toastStageDiscovered: '已記錄新區域至世界地圖',
+    toastCombatMapLocked: '戰鬥中無法使用地圖傳送',
+    toastDevOn: '開發者模式已開啟（全地圖解鎖 · 無冷卻 · 無限生命）',
     toastDevOff: '開發者模式已關閉',
     actGroups: {
       act1: '第一幕 · 霧鐘鎮外城',
@@ -276,6 +272,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: 'Umbrella Pogo Glide · 30s CD',
       timeStop: 'Cane-Tap Time Stop · 60s CD',
       phantom: 'Aqueous Phantom · 120s CD',
+      mapTravel: 'World Map Travel · Out of Combat',
     },
     soundMaster: 'Master Volume',
     soundSfx: 'SFX Volume',
@@ -303,6 +300,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       skiff: 'Umbrella Pogo (30s)',
       timeStop: 'Time Stop Stomp (60s)',
       phantom: 'Aqueous Phantom (120s)',
+      mapTravel: 'World Map Travel',
       interact: 'Interact / Travel',
     },
     fixedBindings: {
@@ -321,19 +319,15 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       travel: 'Proceed to',
       sail: 'Board Ship —',
     },
-    checkpointTravelAction: 'Fast Travel',
-    checkpointNames: {
-      lantern: 'Street Lantern',
-      candelabra: 'Sanctuary Candelabra',
-      sconce: 'Vault Oil Sconce',
-    },
-    fastTravelTitle: 'SANCTUARY LIGHT · FAST TRAVEL',
-    fastTravelSubtitle: 'Select a lit zone beacon to travel immediately',
-    fastTravelCurrent: 'Current',
-    fastTravelDevNote: 'Developer Mode Active · All 14 Checkpoints Lit',
-    fastTravelClose: 'Close',
-    toastCheckpointLit: 'Sanctuary Light Kindled · Checkpoint Saved & Health Restored',
-    toastDevOn: 'Developer Mode Enabled (All Checkpoints · 0s CD · Infinite HP)',
+    mapMenuTitle: 'FOGBELL TOWN · WORLD MAP',
+    mapMenuSubtitle: 'Visit a region once to unlock fast travel · Unavailable during combat',
+    mapMenuCurrent: 'Current',
+    mapMenuLocked: 'Locked',
+    mapMenuDevNote: 'Developer Mode Active · All 14 Regions Unlocked',
+    mapMenuClose: 'Close',
+    toastStageDiscovered: 'New region recorded on your World Map',
+    toastCombatMapLocked: 'Cannot use Map Travel during combat',
+    toastDevOn: 'Developer Mode Enabled (All Maps · 0s CD · Infinite HP)',
     toastDevOff: 'Developer Mode Disabled',
     actGroups: {
       act1: 'Act I · Exterior Fogbell Town',
