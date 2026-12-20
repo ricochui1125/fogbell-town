@@ -75,6 +75,13 @@ export class GameHUD {
   private readonly mapSkillKeyEl: HTMLElement;
   private readonly devBadgeEl: HTMLButtonElement;
   private readonly toastEl: HTMLElement;
+  private readonly bossHudEl: HTMLElement;
+  private readonly bossNameEl: HTMLElement;
+  private readonly bossStunPillEl: HTMLElement;
+  private readonly bossHpFillEl: HTMLElement;
+  private readonly bossHpTrailEl: HTMLElement;
+  private readonly bossHpTextEl: HTMLElement;
+  private readonly issenCalloutEl: HTMLElement;
 
   private readonly doorPromptEl: HTMLElement;
   private readonly doorKeyEl: HTMLElement;
@@ -107,6 +114,7 @@ export class GameHUD {
   private lastMapMenuOpen = false;
   private lastStageKey = '';
   private lastToastText = '';
+  private lastIssenText = '';
   private zoneHideTimer: number | null = null;
   private lastSnap: HudSnapshot | null = null;
 
@@ -188,6 +196,24 @@ export class GameHUD {
 
       <!-- Subtle Toast Notification (Region Discovered / Combat Lock / Dev Mode Toggle) -->
       <div class="hud-toast" id="hud-toast"></div>
+
+      <!-- Dramatic Onimusha (一闪 · 破势) Critical Counter Callout -->
+      <div class="issen-callout" id="issen-callout"></div>
+
+      <!-- Classic Soulslike Boss / Enemy HP Bar (Positioned cleanly above the bottom skill row) -->
+      <section class="boss-hud" id="boss-hud" aria-label="Boss Health">
+        <div class="boss-header">
+          <div class="boss-name-wrap">
+            <span class="boss-name" id="boss-name"></span>
+            <span class="boss-stun-pill" id="boss-stun-pill"></span>
+          </div>
+          <span class="boss-hp-text" id="boss-hp-text"></span>
+        </div>
+        <div class="boss-bar-track">
+          <div class="boss-hp-trail" id="boss-hp-trail"></div>
+          <div class="boss-hp-fill" id="boss-hp-fill"></div>
+        </div>
+      </section>
 
       <!-- Minimal Sleek Bottom-Center Skill Bar: S (30s), E (60s), Q (120s) + X (World Map Travel) -->
       <section class="skill-cd-row" id="skill-cd-row" aria-label="Skills">
@@ -292,6 +318,13 @@ export class GameHUD {
     });
 
     this.toastEl = this.root.querySelector('#hud-toast')!;
+    this.bossHudEl = this.root.querySelector('#boss-hud')!;
+    this.bossNameEl = this.root.querySelector('#boss-name')!;
+    this.bossStunPillEl = this.root.querySelector('#boss-stun-pill')!;
+    this.bossHpFillEl = this.root.querySelector('#boss-hp-fill')!;
+    this.bossHpTrailEl = this.root.querySelector('#boss-hp-trail')!;
+    this.bossHpTextEl = this.root.querySelector('#boss-hp-text')!;
+    this.issenCalloutEl = this.root.querySelector('#issen-callout')!;
 
     for (const sk of CD_SLOT_ORDER) {
       const slotEl = this.root.querySelector(`#cd-slot-${sk}`) as HTMLButtonElement;
@@ -423,6 +456,35 @@ export class GameHUD {
       this.lastToastText = toastVal;
       this.toastEl.textContent = toastVal;
       this.toastEl.classList.toggle('visible', toastVal.length > 0);
+    }
+
+    // 3b. Onimusha `一闪 · 破势` Critical Counter Callout
+    const issenVal = s.issenCallout ?? '';
+    if (issenVal !== this.lastIssenText) {
+      this.lastIssenText = issenVal;
+      this.issenCalloutEl.textContent = issenVal;
+      this.issenCalloutEl.classList.toggle('visible', issenVal.length > 0);
+    }
+
+    // 3c. Boss / Enemy HP Bar (with stunned indicator pill)
+    const showBoss = Boolean(s.bossHud?.visible && !s.settingsOpen && !s.mapMenuOpen && s.fadeOpacity < 0.35);
+    this.bossHudEl.classList.toggle('visible', showBoss);
+    if (s.bossHud && showBoss) {
+      const pct = Math.max(0, Math.min(100, (s.bossHud.hp / Math.max(1, s.bossHud.maxHp)) * 100));
+      const bossLabel = t.enemyNames[s.bossHud.nameKey];
+      if (this.bossNameEl.textContent !== bossLabel) {
+        this.bossNameEl.textContent = bossLabel;
+      }
+      if (this.bossStunPillEl.textContent !== t.enemyStunnedTag) {
+        this.bossStunPillEl.textContent = t.enemyStunnedTag;
+      }
+      this.bossHudEl.classList.toggle('stunned', s.bossHud.stunned);
+      this.bossHpFillEl.style.width = `${pct.toFixed(1)}%`;
+      this.bossHpTrailEl.style.width = `${pct.toFixed(1)}%`;
+      const hpStr = `${s.bossHud.hp} / ${s.bossHud.maxHp}`;
+      if (this.bossHpTextEl.textContent !== hpStr) {
+        this.bossHpTextEl.textContent = hpStr;
+      }
     }
 
     // 4. Minimal Bottom-Center Skill Row (S 30s, E 60s, Q 120s + X World Map Travel)

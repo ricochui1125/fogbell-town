@@ -61,6 +61,13 @@ export interface TranslationPack {
   toastCombatMapLocked: string;
   toastDevOn: string;
   toastDevOff: string;
+  enemyNames: {
+    drowned_walker: string;
+  };
+  enemyStunnedTag: string;
+  issenCallout: string;
+  toastEnemyDefeated: string;
+  toastGlennFallen: string;
   actGroups: Record<StageActGroup, string>;
   stages: Record<StageId, { title: string; subtitle: string }>;
 }
@@ -141,6 +148,13 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     toastCombatMapLocked: '战斗中无法使用地图传送',
     toastDevOn: '开发者模式已开启（全地图解锁 · 无冷却 · 无限生命）',
     toastDevOff: '开发者模式已关闭',
+    enemyNames: {
+      drowned_walker: '溺亡行者 · 暗潮水刃刺客',
+    },
+    enemyStunnedTag: '破势眩晕',
+    issenCallout: '一闪 · 破势',
+    toastEnemyDefeated: '已斩杀 · 溺亡行者消散于雨雾之中',
+    toastGlennFallen: '三枚银怀表悉数碎裂 · 重归镇口广场',
     actGroups: {
       act1: '第一幕 · 雾钟镇外城',
       cathedral: '圣所大教堂 · 主殿与上层',
@@ -235,6 +249,13 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     toastCombatMapLocked: '戰鬥中無法使用地圖傳送',
     toastDevOn: '開發者模式已開啟（全地圖解鎖 · 無冷卻 · 無限生命）',
     toastDevOff: '開發者模式已關閉',
+    enemyNames: {
+      drowned_walker: '溺亡行者 · 暗潮水刃刺客',
+    },
+    enemyStunnedTag: '破勢暈眩',
+    issenCallout: '一閃 · 破勢',
+    toastEnemyDefeated: '已斬殺 · 溺亡行者消散於雨霧之中',
+    toastGlennFallen: '三枚銀懷錶悉數碎裂 · 重歸鎮口廣場',
     actGroups: {
       act1: '第一幕 · 霧鐘鎮外城',
       cathedral: '聖所大教堂 · 主殿與上層',
@@ -329,6 +350,13 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     toastCombatMapLocked: 'Cannot use Map Travel during combat',
     toastDevOn: 'Developer Mode Enabled (All Maps · 0s CD · Infinite HP)',
     toastDevOff: 'Developer Mode Disabled',
+    enemyNames: {
+      drowned_walker: 'THE DROWNED WALKER',
+    },
+    enemyStunnedTag: 'STUNNED',
+    issenCallout: 'ISSEN · STUNNED',
+    toastEnemyDefeated: 'The Drowned Walker dissolves into the rain',
+    toastGlennFallen: 'All 3 Silver Pocket-Watches Shattered · Returning to Entry Plaza',
     actGroups: {
       act1: 'Act I · Exterior Fogbell Town',
       cathedral: 'Sanctum Cathedral · Hub & Upper Wings',

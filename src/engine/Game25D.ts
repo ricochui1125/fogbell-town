@@ -23,6 +23,8 @@ import { WeatherAndWaterSystem } from './WeatherAndWater';
 import { AudioEngine } from '../audio/AudioEngine';
 import { GlennRig, RimLightInfo } from './GlennRig';
 import { GlennController } from './GlennController';
+import { DrownedWalkerRig } from './DrownedWalkerRig';
+import { DrownedWalkerAI } from './DrownedWalkerAI';
 import { GameHUD } from '../ui/HUD';
 
 interface LightingTint {
@@ -48,6 +50,7 @@ const TINTS: Record<LightingMode, LightingTint> = {
 interface PendingTransition {
   toStage: StageId;
   targetX: number;
+  respawnRestoreSeals?: boolean;
 }
 
 const DISCOVERED_STAGES_STORAGE_KEY = 'fogbell_town_discovered_stages_v1';
@@ -87,6 +90,8 @@ export class Game25D {
   private readonly audio: AudioEngine;
   private readonly glennRig: GlennRig;
   private readonly controller: GlennController;
+  private readonly drownedWalkerRig: DrownedWalkerRig;
+  private readonly drownedWalker: DrownedWalkerAI;
   private readonly hud: GameHUD;
 
   private W = 1280;
@@ -150,6 +155,14 @@ export class Game25D {
     this.glennRig = new GlennRig();
     this.controller = new GlennController(this.vfx, this.audio);
     this.controller.setKeybinds(this.settingsStore.data.keybinds);
+
+    this.drownedWalkerRig = new DrownedWalkerRig();
+    this.drownedWalker = new DrownedWalkerAI(this.vfx, this.audio, {
+      onDefeated: () => {
+        const t = TRANSLATIONS[this.settingsStore.data.language];
+        this.showToast(t.toastEnemyDefeated, 3.4);
+      },
+    });
 
     this.hud = new GameHUD(hudContainer, {
       onToggleSettings: (forceOpen) => {
@@ -512,7 +525,16 @@ export class Game25D {
             this.art.unloadStage(prevStageId);
           }
 
+          if (dest.respawnRestoreSeals) {
+            this.controller.restoreFullSeals();
+          }
+          if (dest.toStage === 'map1_entry_plaza' || prevStageId === 'map1_entry_plaza') {
+            this.drownedWalker.reset();
+            this.drownedWalkerRig.clearAfterimages();
+          }
+
           this.controller.moveToStage(dest.toStage, dest.targetX);
+          this.controller.setCombatEncounterActive(false);
           this.markStageDiscovered(dest.toStage, true);
           this.snapCameraImmediate();
           const newStage = this.controller.currentStage;
@@ -541,6 +563,28 @@ export class Game25D {
       const stage = this.controller.currentStage;
       const worldDt = this.controller.timeStop.active ? 0 : simDt;
       this.worldElapsed += worldDt;
+
+      // 2b. Map 1 Enemy / Boss #1: The Drowned Walker (20 randomized moves + White-Flash Onimusha `一闪` stun!)
+      if (stage.id === 'map1_entry_plaza' && this.transitionPhase === 'idle') {
+        this.drownedWalker.update(simDt, worldDt, this.controller);
+        this.drownedWalkerRig.updateAfterimages(worldDt);
+        this.controller.setCombatEncounterActive(this.drownedWalker.isCombatActive);
+
+        // Respawn cleanly at Map 1 entry archway if all 3 Silver Pocket-Watch HP seals shatter
+        if (!this.devMode && this.controller.hpSeals <= 0) {
+          const tRespawn = TRANSLATIONS[this.settingsStore.data.language];
+          this.showToast(tRespawn.toastGlennFallen, 2.8);
+          this.pendingTransition = {
+            toStage: 'map1_entry_plaza',
+            targetX: getStage('map1_entry_plaza').spawnX,
+            respawnRestoreSeals: true,
+          };
+          this.transitionPhase = 'out';
+          this.controller.clearInputs();
+        }
+      } else if (stage.id !== 'map1_entry_plaza') {
+        this.controller.setCombatEncounterActive(false);
+      }
 
       // 3. Smooth camera clamped strictly inside the exact stitched map width [0 .. totalStageW]
       const halfViewM = (this.W * 0.5) / this.ppu;
@@ -631,6 +675,7 @@ export class Game25D {
       ? [...STAGE_ORDER]
       : Array.from(this.discoveredStages);
 
+    const isMap1 = this.controller.stageId === 'map1_entry_plaza';
     const snap: HudSnapshot = {
       hpSeals: this.controller.hpSeals,
       maxHpSeals: this.controller.maxHpSeals,
@@ -645,6 +690,8 @@ export class Game25D {
       inCombat: this.controller.isInCombat,
       discoveredStages: discoveredList,
       toastText: this.toastText,
+      bossHud: isMap1 ? this.drownedWalker.getHudSnapshot() : null,
+      issenCallout: isMap1 && this.drownedWalker.issenCalloutTimer > 0 ? t.issenCallout : null,
     };
     this.hud.update(snap);
   }
@@ -739,6 +786,13 @@ export class Game25D {
     vig.addColorStop(1, 'rgba(5, 8, 14, 0.42)');
     this.ctx.fillStyle = vig;
     this.ctx.fillRect(0, 0, this.W, this.H);
+
+    // Brief pure-white Onimusha `一闪` counter screen flash!
+    if (this.controller.stageId === 'map1_entry_plaza' && this.drownedWalker.issenScreenFlash > 0.01) {
+      const f = this.drownedWalker.issenScreenFlash;
+      this.ctx.fillStyle = `rgba(255, 255, 255, ${(f * 0.34).toFixed(3)})`;
+      this.ctx.fillRect(0, 0, this.W, this.H);
+    }
     this.ctx.restore();
   }
 
@@ -801,6 +855,19 @@ export class Game25D {
       if (stage.mode === 'exterior') {
         this.vfx.drawMapleLeaves(ctx, this.art.crimsonMapleLeaf, false, this.toScreen, W, stage.weather);
       }
+    }
+
+    // Map 1 First Enemy / Boss #1: The Drowned Walker (image-based cutout rig; freezes in grayscale during E Time Stop!)
+    if (stage.id === 'map1_entry_plaza' && this.drownedWalker.state !== 'dead') {
+      this.drownedWalkerRig.draw(
+        ctx,
+        this.drownedWalker.toRenderParams(
+          this.realElapsed,
+          this.computeRimLightAt(this.drownedWalker.x, this.drownedWalker.facing)
+        ),
+        this.toScreen,
+        ppu
+      );
     }
 
     // Headless Gentleman Glenn Winston & strictly forward painterly PNG slash VFX
@@ -894,7 +961,10 @@ export class Game25D {
   }
 
   private computeGlennRimLight(): RimLightInfo {
-    const gx = this.controller.x;
+    return this.computeRimLightAt(this.controller.x, this.controller.facing);
+  }
+
+  private computeRimLightAt(gx: number, facing: 1 | -1): RimLightInfo {
     const stage = this.controller.currentStage;
 
     let bestWeight = 0.24;
@@ -930,7 +1000,7 @@ export class Game25D {
       addLight(light.x, light.radius, 0.92, col);
     }
 
-    const dirX = accumW > 0.04 ? clamp(accumDir / accumW, -1, 1) : -this.controller.facing * 0.65;
+    const dirX = accumW > 0.04 ? clamp(accumDir / accumW, -1, 1) : -facing * 0.65;
     const intensity = clamp(0.26 + Math.min(0.74, accumW * 0.58), 0.26, 1.0);
     return {
       dirX: Math.abs(dirX) < 0.18 ? (dirX >= 0 ? 0.25 : -0.25) : dirX,

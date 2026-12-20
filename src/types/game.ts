@@ -164,6 +164,16 @@ export interface WorldPromptSnapshot {
   screenY: number;
 }
 
+export interface BossHudSnapshot {
+  visible: boolean;
+  nameKey: 'drowned_walker';
+  hp: number;
+  maxHp: number;
+  stunned: boolean;
+  stunRemaining: number;
+  stunDuration: number;
+}
+
 export interface HudSnapshot {
   hpSeals: number;
   maxHpSeals: number;
@@ -178,4 +188,6 @@ export interface HudSnapshot {
   inCombat: boolean;
   discoveredStages: StageId[];
   toastText: string | null;
+  bossHud: BossHudSnapshot | null;
+  issenCallout: string | null;
 }

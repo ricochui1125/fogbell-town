@@ -601,6 +601,104 @@ export class AudioEngine {
     }
   }
 
+  /** Crisp high-frequency crystalline glint ("SHING!") signaling the brief Heavy-Attack Issen (`一闪`) white-flash frame */
+  public playIssenTellGlint(): void {
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    for (const [f0, f1, amp, dur] of [
+      [2850, 4200, 0.14, 0.17],
+      [4280, 5600, 0.085, 0.14],
+    ]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(g);
+      g.connect(this.sfxBusGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+    this.playMutedNoise(0.09, 3800, 3.2, 0.11, 'bandpass');
+  }
+
+  /** Dramatic Onimusha-style Issen (`一闪`) counter-shatter impact + steel ring + sub-bass punch */
+  public playIssenCounter(): void {
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    // Deep kinetic impact punch
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(165, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    const subG = this.ctx.createGain();
+    subG.gain.setValueAtTime(0.36, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    sub.connect(subG);
+    subG.connect(this.sfxBusGain);
+    sub.start(now);
+    sub.stop(now + 0.3);
+
+    // Razor-sharp harmonic steel flash ring
+    for (const [freq, amp, dur] of [
+      [1760, 0.16, 0.42],
+      [2637, 0.12, 0.36],
+      [3520, 0.08, 0.28],
+    ]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.94, now + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(g);
+      g.connect(this.sfxBusGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.03);
+    }
+    // High-pressure water-blade shatter spray
+    this.playMutedNoise(0.22, 2600, 1.4, 0.24, 'bandpass');
+  }
+
+  /** Pressurized compressed-water assassin knife slash */
+  public playWaterKnifeSlash(heavy: boolean): void {
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    this.playMutedNoise(heavy ? 0.19 : 0.11, heavy ? 1450 : 2250, heavy ? 1.5 : 2.4, heavy ? 0.24 : 0.15, 'bandpass');
+    if (heavy) {
+      this.playMutedNoise(0.16, 380, 1.1, 0.2, 'lowpass');
+    }
+  }
+
+  /** Tactile enemy impact confirm */
+  public playEnemyHit(critical: boolean): void {
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(critical ? 210 : 155, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.11);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(critical ? 0.28 : 0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(g);
+    g.connect(this.sfxBusGain);
+    osc.start(now);
+    osc.stop(now + 0.13);
+    this.playMutedNoise(0.09, critical ? 1900 : 1200, 1.4, critical ? 0.2 : 0.13, 'bandpass');
+  }
+
+  /** Water-assassin dissolution burst on defeat */
+  public playEnemyDefeat(): void {
+    if (!this.ctx || !this.sfxBusGain || this.settings.muted) return;
+    this.playMutedNoise(0.55, 860, 1.1, 0.26, 'bandpass');
+    this.playMutedNoise(0.42, 240, 1.0, 0.24, 'lowpass');
+  }
+
   private playMutedNoise(
     duration: number,
     freq: number,

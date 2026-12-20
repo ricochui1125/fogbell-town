@@ -90,6 +90,7 @@ export class GlennController {
   private guardRecoilTimer = 0;
   private readonly guardRecoilDuration = 0.22;
   private hurtAmount = 0;
+  private hurtIframes = 0;
   private hitStopPulseFired = false;
 
   // 3-Hit Combo
@@ -208,6 +209,7 @@ export class GlennController {
   public get isInvincible(): boolean {
     return (
       this.devMode ||
+      this.hurtIframes > 0 ||
       this.actionState === 'dodge' ||
       this.actionState === 'skiff' ||
       this.actionState === 'timestop_cast' ||
@@ -341,6 +343,7 @@ export class GlennController {
     this.actionTimer = 0;
     this.actionDuration = 0.38;
     this.hurtAmount = 1.0;
+    this.hurtIframes = 0.95;
     this.isGliding = false;
     const knockDir = fromDirection ?? -this.facing;
     this.vx = knockDir * 5.6;
@@ -353,6 +356,7 @@ export class GlennController {
 
   public restoreFullSeals(): void {
     this.hpSeals = this.maxHpSeals;
+    this.hurtIframes = 0;
   }
 
   public moveToStage(newStageId: StageId, targetX: number): void {
@@ -366,6 +370,7 @@ export class GlennController {
     this.isGliding = false;
     this.actionState = 'idle';
     this.actionTimer = 0;
+    this.hurtIframes = 0;
     this.skiffLean = 0;
     this.landingTimer = 0;
     this.combatEncounterActive = false;
@@ -647,6 +652,7 @@ export class GlennController {
     }
 
     if (this.recentCombatTimer > 0) this.recentCombatTimer = Math.max(0, this.recentCombatTimer - dt);
+    if (this.hurtIframes > 0) this.hurtIframes = Math.max(0, this.hurtIframes - dt);
     if (this.comboResetTimer > 0) this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     if (this.landingTimer > 0) this.landingTimer = Math.max(0, this.landingTimer - dt);
