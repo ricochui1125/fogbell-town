@@ -124,7 +124,7 @@ body,
 /* === SUBTLE CHECKPOINT / DEV MODE TOAST === */
 .hud-toast {
   position: absolute;
-  top: 22px;
+  top: 86px;
   left: 50%;
   transform: translateX(-50%) translateY(-8px);
   padding: 7px 20px;
@@ -924,14 +924,14 @@ body,
   color: #ffffff;
 }
 
-/* === BOSS / ENEMY HP BAR (CLASSIC SOULSLIKE PLACEMENT ABOVE SKILL BAR) === */
+/* === BOSS / ENEMY HP BAR (TOP-CENTER NINE SOLS / SEKIRO STYLE — ZERO OBSTRUCTION ON STREET!) === */
 .boss-hud {
   position: absolute;
-  bottom: 98px;
+  top: 20px;
   left: 50%;
-  transform: translateX(-50%) translateY(10px);
-  width: min(560px, 68vw);
-  padding: 8px 18px 10px;
+  transform: translateX(-50%) translateY(-10px);
+  width: min(560px, 64vw);
+  padding: 7px 18px 9px;
   background: linear-gradient(180deg, rgba(10, 14, 21, 0.84), rgba(7, 10, 16, 0.9));
   border: 1px solid rgba(184, 155, 106, 0.45);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(122, 24, 36, 0.25);

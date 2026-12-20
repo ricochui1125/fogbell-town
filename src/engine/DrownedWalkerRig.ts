@@ -174,6 +174,7 @@ interface RigAfterimage {
 const RIG_BUF_W = 540;
 const RIG_BUF_H = 540;
 const RIG_PPU = 128;
+const DW_VISUAL_SCALE = 1.18;
 const RIG_ORIGIN_X = RIG_BUF_W * 0.5;
 const RIG_ORIGIN_Y = 432;
 
@@ -733,7 +734,7 @@ export class DrownedWalkerRig {
     for (const img of this.afterimages) {
       const a = Math.max(0, 1 - img.age / img.maxAge) * 0.34;
       const [ax, ay] = toScreen(img.x, img.y);
-      const scale = ppu / RIG_PPU;
+      const scale = (ppu / RIG_PPU) * DW_VISUAL_SCALE;
       ctx.save();
       ctx.globalAlpha = a;
       ctx.drawImage(
@@ -878,7 +879,7 @@ export class DrownedWalkerRig {
 
     // 4. Blit composited assassin rig onto main canvas
     const [sx, sy] = toScreen(p.x, p.y);
-    const scale = ppu / RIG_PPU;
+    const scale = (ppu / RIG_PPU) * DW_VISUAL_SCALE;
     ctx.save();
     ctx.globalAlpha = clamp(p.dissolveAlpha, 0, 1);
     ctx.drawImage(
